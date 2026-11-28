@@ -1051,3 +1051,79 @@ body.page-studio .srv-spacer { display: none; }
 .ai-setup textarea{width:100%;resize:vertical}
 .ai-actions{display:flex;gap:8px;flex-wrap:wrap}
 .ai-done{padding:10px 12px;border-radius:10px;background:rgba(46,230,182,.08);border:1px solid rgba(46,230,182,.25)}
+
+/* ================================================================== shapes
+   Ovals are kept for things that really are round (avatars, dots, spinners, progress bars, number badges, icon circles, one-word tags).
+   Anything that holds a sentence, wraps, or sits in a row of buttons is a rounded rectangle, so text never spills over the curve.
+   Phones get gentler corners again, because big curves eat the space text needs. */
+:root { --r-card: 18px; --r-box: 14px; --r-ctl: 12px; --r-sm: 8px; }
+@media (max-width: 720px) { :root { --r-card: 14px; --r-box: 12px; --r-ctl: 10px; --r-sm: 7px; } }
+
+.subnav { border-radius: var(--r-box); }
+.subnav a, .tabs button, .chip, .upd-chip, .inbox-folders button { border-radius: var(--r-ctl); }
+.owner-strip button, .doc-date, .upd-pill, .upd-tag, .upd-badge, .wl-ill { border-radius: var(--r-sm); }
+.pill { border-radius: var(--r-ctl); white-space: nowrap; }
+.bld-node { border-radius: var(--r-ctl); max-width: 100%; overflow-wrap: anywhere; }
+.bld-plus { border-radius: var(--r-ctl); }
+.savebar { border-radius: var(--r-card); flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 20px); padding: 10px 14px; }
+.badge, .inc-pill { white-space: nowrap; }
+.upd-hero, .upd-feature { border-radius: calc(var(--r-card) + 8px); }
+.upd-card, .upd-card:nth-child(7n+3):not(.wide) { border-radius: var(--r-card); }
+.upd-fixes { border-radius: var(--r-card); }
+.ai-msg { border-radius: var(--r-box); } .ai-log { border-radius: var(--r-card); }
+
+@media (max-width: 720px) {
+  .slab, .panel, .stat-strip, .cmd-card, .modal, .gate-card, .theme-card, .theme-card.t-christmas, .bld-tile, .bld-new, .bld-meta, .bld-canvas, .bld-pal, .bld-card,
+  .dlg, .sup-type, .chat-log, .sb-side, .sb-main, .inbox-side, .mbox, .srv-xp, .tier-status > div, .tier-lock, .switch-card, .wl-hero, .skel, .menu, .dd-menu, .combo-list, .theme-pick button { border-radius: var(--r-card); }
+  .msg .bd, .bld-branch, .bld-pop, .doc-pn { border-radius: var(--r-box); }
+  .upd-hero, .upd-feature { border-radius: 20px; }
+  .btn.lg { border-radius: var(--r-ctl); }
+  .gicon, .gicon.lg, .srv-head .gicon { border-radius: 14px; }
+  /* Halloween arches and Christmas shapes: keep the look but make them shallow enough for text */
+  html[data-theme='halloween'] .slab { border-radius: 36px 36px 8px 8px / 20px 20px 8px 8px !important; padding-top: 24px; }
+  html[data-theme='halloween'] .srv-card { border-radius: 34px 34px 8px 8px / 20px 20px 8px 8px !important; }
+  .stone { border-radius: 40px 40px 0 0; width: min(190px, 100%); }
+  /* buttons stack neatly and centre, instead of three different widths hugging the left */
+  .hero .cta, main .cta, .closing .cta { justify-content: center; }
+  .hero .cta .btn { flex: 1 1 100%; max-width: 360px; }
+  .subnav { width: 100%; justify-content: flex-start; margin-bottom: 22px; }
+  .subnav a { padding: 8px 14px; }
+  .tbl-scroll, .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tbl th, .tbl td { padding: 9px 8px; font-size: 14px; }
+  .savebar { bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
+.tbl-scroll { overflow-x: auto; }
+.tbl-scroll .tbl { min-width: 0; }
+.savebar:not(.show) { visibility: hidden; pointer-events: none; transition: transform .3s cubic-bezier(.3, 1.3, .5, 1), visibility 0s .3s; }
+.ai-log { align-content: start; }
+
+/* ================================================================== Home Screen app
+   Opened from Safari's "Add to Home Screen" (html.app-mode) Rex has no address bar, so the page itself has to respect the notch, the home bar and
+   behave like an app: no rubber-band page bounce, no accidental text selection on buttons, no zoom-on-focus, and a bottom tab bar. */
+:root { --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px); }
+#footer { padding-bottom: calc(24px + var(--sab)); }
+.srv-head { padding-top: 0; }
+@media (max-width: 720px) { input:not([type='checkbox']):not([type='radio']), select, textarea { font-size: 16px; } }   /* iOS zooms into smaller fields */
+html.app-mode { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+html.app-mode body { -webkit-touch-callout: none; overscroll-behavior-y: none; }
+html.app-mode .btn, html.app-mode button, html.app-mode .nav, html.app-mode .tabbar, html.app-mode .subnav { -webkit-user-select: none; user-select: none; }
+html.app-mode .console, html.app-mode .support-btn { display: none; }
+.tabbar, .tab-sheet { display: none; }
+@media (max-width: 900px) {
+  html.app-mode .nav-links, html.app-mode .nav-toggle { display: none; }
+  html.app-mode .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; padding: 6px max(6px, var(--sar)) calc(6px + var(--sab)) max(6px, var(--sal));
+    background: rgba(5, 10, 20, .92); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-top: 1px solid rgba(var(--glow), .2); }
+  html.app-mode .tab { display: grid; justify-items: center; align-content: center; gap: 3px; padding: 6px 2px; background: none; border: 0; border-radius: var(--r-ctl); color: var(--dim); font: 600 11px var(--body); text-decoration: none; min-width: 0; }
+  html.app-mode .tab svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  html.app-mode .tab:hover { text-decoration: none; }
+  html.app-mode .tab.active { color: var(--arc); }
+  html.app-mode .tab.active svg { fill: rgba(var(--glow), .18); }
+  html.app-mode .tab-sheet { display: grid; position: fixed; left: 12px; right: 12px; bottom: calc(66px + var(--sab)); z-index: 71; gap: 2px; padding: 8px; border-radius: var(--r-card); background: var(--plate2); border: 1px solid var(--edge2); box-shadow: 0 20px 50px rgba(0, 0, 0, .6); }
+  html.app-mode .tab-sheet a { padding: 13px 14px; border-radius: var(--r-ctl); color: var(--ice); font-weight: 600; }
+  html.app-mode .tab-sheet a:active { background: rgba(var(--glow), .16); }
+  html.app-mode body.has-tabbar { padding-bottom: calc(64px + var(--sab)); }
+  html.app-mode #footer { display: none; }
+  html.app-mode .savebar { bottom: calc(76px + var(--sab)); }
+  html.app-mode .wl-top { bottom: calc(76px + var(--sab)); }
+}
+html.app-mode .tab-sheet { align-content: start; }

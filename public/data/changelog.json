@@ -1,6 +1,21 @@
 {
- "build": "203f00b302",
+ "build": "a19c12d2e9",
  "entries": [
+  {
+   "id": "w-2026-11-28-app",
+   "date": "2026-11-28",
+   "kind": "website",
+   "topic": "updates",
+   "title": "Add Rex to your Home Screen, and tidier shapes on phones",
+   "summary": "Rex now installs like an app from Safari, and buttons, tabs and cards have cleaner, less rounded corners on mobile.",
+   "items": [
+    "📱 In Safari tap Share, then Add to Home Screen: Rex opens full screen with the Rex logo, no address bar, and a bottom tab bar.",
+    "🔲 Long pills and ovals that held text are now soft rounded rectangles; real circles (avatars, dots, progress bars) are unchanged.",
+    "📉 Phones get gentler corners everywhere so text no longer spills or looks uneven.",
+    "🧾 The Premium comparison table now fits on phones, and the hero buttons line up.",
+    "✉️ Emails use softer corners on phones, and long pill buttons become rounded rectangles."
+   ]
+  },
   {
    "id": "w-2026-11-28-aimod",
    "date": "2026-11-28",

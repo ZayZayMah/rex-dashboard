@@ -393,6 +393,35 @@ def first_json(text):
             return None
 
 
+async def run_json(env, msgs, max_tokens, temperature=0.2):
+    """Ask the models for a JSON answer. Tries each model (with JSON mode first, then plain) until one gives parseable JSON.
+    Returns (json_or_None, spent_neurons, last_raw_text). Reasoning models can use up a small token budget before answering, so the budget is generous."""
+    from js import Object
+    from pyodide.ffi import to_js
+    spent, last = 0.0, ""
+    prompt_text = "".join(str(m.get("content", "")) for m in msgs)
+    for model in TEXT_MODELS:
+        for json_mode in (True, False):
+            body = {"messages": msgs, "max_completion_tokens": max_tokens, "max_tokens": max_tokens, "temperature": temperature}
+            if json_mode:
+                body["response_format"] = {"type": "json_object"}
+            try:
+                r = await env.AI.run(model, to_js(body, dict_converter=Object.fromEntries))
+                res = r.to_py() if hasattr(r, "to_py") else r
+            except Exception as e:
+                last = ("error: " + str(e))[:200]
+                continue
+            ans = extract_text(res)
+            if isinstance(res, dict) and isinstance(res.get("response"), dict):
+                ans = json.dumps(res["response"])
+            spent += usage_of(res, model, prompt_text, ans)
+            j = first_json(ans)
+            if isinstance(j, dict):
+                return j, spent, ans
+            last = (ans or "(empty answer)")[:200]
+    return None, spent, last
+
+
 def clean_topic(t):
     t = re.sub(r"[^A-Za-z0-9 '&-]", " ", str(t or ""))
     t = re.sub(r"\s+", " ", t).strip().lower()
@@ -437,14 +466,10 @@ async def mod_check(worker, req):
     else:
         user = "Message:\n" + text
     try:
-        res = await env.AI.run(FAST_MODEL, to_js({"messages": [{"role": "system", "content": MOD_PROMPTS[kind]}, {"role": "user", "content": user}],
-                                                  "max_completion_tokens": 80, "max_tokens": 80, "temperature": 0}, dict_converter=Object.fromEntries))
-        res = res.to_py() if hasattr(res, "to_py") else res
+        j, spent, _raw = await run_json(env, [{"role": "system", "content": MOD_PROMPTS[kind]}, {"role": "user", "content": user}], 400, 0)
+        j = j or {}
     except Exception as e:
         return {"ok": False, "reason": "error", "detail": str(e)[:100]}
-    ans = extract_text(res)
-    j = first_json(ans) or {}
-    spent = usage_of(res, FAST_MODEL, user + MOD_PROMPTS[kind], ans)
     day["n"] = round(float(day.get("n", 0)) + spent, 2)
     await store.put("ai:day:" + today, day, 100000)
     await store.put(hk, used + 1, 7200)
@@ -537,25 +562,12 @@ async def aimod_setup(worker, guild, values, schema_index, history):
     msgs = [{"role": "system", "content": SETUP_PROMPT + "\n\n" + ctx}]
     for m in history[-12:]:
         msgs.append({"role": m["role"], "content": ("<owner>" + m["text"][:600] + "</owner>") if m["role"] == "user" else m["text"][:600]})
-    res, spent, model_used = None, 0.0, None
-    for model in TEXT_MODELS:
-        try:
-            r = await env.AI.run(model, to_js({"messages": msgs, "max_completion_tokens": 500, "max_tokens": 500, "temperature": 0.2}, dict_converter=Object.fromEntries))
-            res = r.to_py() if hasattr(r, "to_py") else r
-            model_used = model
-            break
-        except Exception:
-            continue
-    if res is None:
-        return {"ok": False, "reason": "error", "message": "My brain tripped just now. Try again in a minute, or edit the settings below by hand."}
-    ans = extract_text(res)
-    spent = usage_of(res, model_used, "".join(m["content"] for m in msgs), ans)
+    j, spent, raw = await run_json(env, msgs, 1500)
     day["n"] = round(float(day.get("n", 0)) + spent, 2)
     await store.put("ai:day:" + today, day, 100000)
     await store.put(gk, used + 1, 100000)
-    j = first_json(ans)
     if not isinstance(j, dict):
-        return {"ok": True, "say": "I did not quite get that. Could you say it again in other words?", "done": False, "changes": {}}
+        return {"ok": True, "say": "I did not quite get that. Could you say it again in other words?", "done": False, "changes": {}, "debug": raw}
     clean, dropped = clean_setup_changes(j.get("changes"), schema_index, guild, chan_ids)
     say = clean_answer(str(j.get("say") or ""))[:700] or ("Got it." if clean else "Could you tell me a bit more?")
     out = {"ok": True, "say": say, "done": bool(j.get("done")) and bool(clean), "changes": clean, "turns_left": max(0, SETUP_USER_TURNS - len(users))}
@@ -594,24 +606,11 @@ async def support_reply(worker, req):
     chat = "\n".join(f"{m.get('who','')}: {str(m.get('text',''))[:400]}" for m in (req.get("transcript") or [])[-8:])
     user = (f"Chat type: {req.get('type','help')}. Person's first name: {str(req.get('name',''))[:30]}. Why the script is probably wrong: {req.get('why','')}.\n"
             f"<articles>\n{kb}\n</articles>\n<chat>\n{chat}\n</chat>")
-    res, model_used = None, None
-    for model in TEXT_MODELS:
-        try:
-            r = await env.AI.run(model, to_js({"messages": [{"role": "system", "content": SUPPORT_PROMPT}, {"role": "user", "content": user}],
-                                               "max_completion_tokens": 400, "max_tokens": 400, "temperature": 0.3}, dict_converter=Object.fromEntries))
-            res = r.to_py() if hasattr(r, "to_py") else r
-            model_used = model
-            break
-        except Exception:
-            continue
-    if res is None:
-        return {"ok": False, "reason": "error"}
-    ans = extract_text(res)
-    day["n"] = round(float(day.get("n", 0)) + usage_of(res, model_used, SUPPORT_PROMPT + user, ans), 2)
+    j, spent, raw = await run_json(env, [{"role": "system", "content": SUPPORT_PROMPT}, {"role": "user", "content": user}], 900, 0.3)
+    day["n"] = round(float(day.get("n", 0)) + spent, 2)
     await store.put("ai:day:" + today, day, 100000)
-    j = first_json(ans)
     if not isinstance(j, dict) or not str(j.get("say") or "").strip():
-        return {"ok": False, "reason": "bad_output"}
+        return {"ok": False, "reason": "bad_output", "debug": raw}
     say = clean_answer(str(j["say"]))[:900]
     say = re.sub(r"https?://\S+", lambda m: m.group(0) if m.group(0).startswith("https://discord.gg/") else "", say)
     return {"ok": True, "say": say, "human": bool(j.get("human"))}
