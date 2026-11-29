@@ -228,7 +228,23 @@ window.rexBuilder = (function () {
     const { spec, draft, set, guild, locked, errors, ticketTypes } = o;
     const isCmd = spec.kind !== 'event';
     const unlimited = o.unlimited, limit = unlimited ? 50 : 5;
-    let list = clone(Array.isArray(draft[spec.key]) ? draft[spec.key] : []);
+    // Fill in anything missing so an older or partly saved entry never shows "undefined" or breaks the editor.
+    const tidy = (c) => {
+      if (!c || typeof c !== 'object') c = {};
+      if (typeof c.id !== 'string' || !c.id) c.id = uid();
+      if (typeof c.name !== 'string') c.name = '';
+      if (!Array.isArray(c.blocks)) c.blocks = [];
+      if (isCmd) {
+        if (typeof c.description !== 'string') c.description = '';
+        if (!c.visibility || typeof c.visibility !== 'object') c.visibility = {};
+        if (!['everyone', 'staff', 'roles'].includes(c.visibility.mode)) c.visibility.mode = 'everyone';
+        if (!['use', 'everyone', 'staff'].includes(c.visibility.see)) c.visibility.see = 'use';
+        if (!Array.isArray(c.visibility.roles)) c.visibility.roles = [];
+        if (!c.options || typeof c.options !== 'object') c.options = { user: false, text: false };
+      }
+      return c;
+    };
+    let list = clone(Array.isArray(draft[spec.key]) ? draft[spec.key] : []).map(tidy);
     let editing = null;      // index of the flow being edited
     const root = h('div', { class: 'bld' });
     const dis = locked ? true : null;
@@ -563,7 +579,7 @@ window.rexBuilder = (function () {
       });
       const full = list.length >= limit;
       grid.append(h('button', { type: 'button', class: 'bld-new', disabled: locked || full ? true : null, onclick: () => {
-        list.push(isCmd ? { id: uid(), name: '', description: '', enabled: true, visibility: { mode: 'everyone', roles: [] }, options: { user: false, text: false }, ephemeral: false, blocks: [] }
+        list.push(isCmd ? { id: uid(), name: '', description: '', enabled: true, visibility: { mode: 'everyone', see: 'use', roles: [] }, options: { user: false, text: false }, ephemeral: false, blocks: [] }
           : { id: uid(), name: '', trigger: 'member_join', enabled: true, every_minutes: 60, at: '18:00', keyword: '', blocks: [] });
         editing = list.length - 1; board.seen = false; commit(); paint(); } },
         h('span', { class: 'bld-nplus' }, '+'), h('b', {}, isCmd ? 'Build a new command' : 'Build a new event'), h('span', { class: 'muted small' }, full ? (unlimited ? 'You reached the maximum.' : 'Premium allows 5. Ultra or Priority removes the limit.') : 'Start with a blank canvas')));
@@ -755,6 +771,9 @@ window.rexBuilder = (function () {
           h('div', { class: 'bld-f' }, h('span', { class: 'bld-fl' }, 'Who can use it'),
             (() => { const s = h('select', { disabled: dis, onchange: (e) => { c.visibility.mode = e.target.value; commit(); paint(); } }, [['everyone', 'Everyone'], ['staff', 'Staff only (hidden from others)'], ['roles', 'Only certain roles']].map(([a, b]) => h('option', { value: a }, b))); s.value = c.visibility.mode; return s; })(),
             c.visibility.mode === 'roles' ? rolePick(c.visibility) : null),
+          h('div', { class: 'bld-f' }, h('span', { class: 'bld-fl' }, 'Who can see it in the / menu'),
+            (() => { const s = h('select', { disabled: dis, onchange: (e) => { c.visibility.see = e.target.value; commit(); } }, [['use', 'Same as who can use it'], ['everyone', 'Everyone sees it (only the people above can run it)'], ['staff', 'Only staff see it']].map(([a, b]) => h('option', { value: a }, b))); s.value = c.visibility.see || 'use'; return s; })(),
+            h('span', { class: 'muted small' }, 'Discord can only hide a command from people without a permission (staff). To hide it from one particular role, open Server Settings → Integrations → Rex in Discord.')),
           h('div', { class: 'bld-f' }, h('span', { class: 'bld-fl' }, 'Options'),
             h('label', { class: 'bld-check' }, h('input', { type: 'checkbox', checked: c.options.user ? true : null, disabled: dis, onchange: (e) => { c.options.user = e.target.checked; commit(); } }), ' Let people pick a user ({target})'),
             h('label', { class: 'bld-check' }, h('input', { type: 'checkbox', checked: c.options.text ? true : null, disabled: dis, onchange: (e) => { c.options.text = e.target.checked; commit(); } }), ' Let people type some text ({text})'),

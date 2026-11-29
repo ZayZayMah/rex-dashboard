@@ -5,7 +5,9 @@
   if (REX.blocked) return;
   const na = () => app.replaceChildren(stateScreen('Not available yet', 'This page isn\'t open to everyone yet.', h('a', { class: 'btn ghost', href: '/' }, 'Home')));
   // While in testing only owners and allowed testers can open this page (everyone else, logged in or not, just sees "not available").
-  if (!me) { if (REX.site && REX.site.beta && REX.site.beta.support) return app.replaceChildren(stateScreen('Log in first', 'Support chat needs a Discord login so we know who to reply to.', h('a', { class: 'btn', href: '/auth/login' }, 'Log in with Discord'))); return na(); }
+  if (!me) { if (REX.site && REX.site.beta && REX.site.beta.support) return app.replaceChildren(stateScreen('Log in first', 'Support chat needs a Discord login so we know who to reply to.', h('a', { class: 'btn', href: '/auth/login' }, 'Log in with Discord')),
+    h('section', { class: 'seo-static' }, h('h1', {}, 'Rex support'), h('p', {}, 'Get help with the Rex Discord bot: chat with the support helper, open a ticket or report a bug. You do not need to be in the support server, so it works even if you were banned or locked out.'),
+      h('p', {}, h('a', { href: '/docs/troubleshooting' }, 'Troubleshooting guide'), ' · ', h('a', { href: '/docs/faq' }, 'FAQ'), ' · ', h('a', { href: '/commands' }, 'Commands')))); return na(); }
   if (!me.beta || !me.beta.support) return na();
 
   const theme = () => document.documentElement.getAttribute('data-theme') || 'normal';

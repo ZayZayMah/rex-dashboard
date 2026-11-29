@@ -7,7 +7,9 @@
 
   if (!me) {
     const msg = login === 'denied' ? 'Discord login was cancelled.' : login === 'failed' ? 'Discord login did not complete. Please try again.' : 'Log in with Discord to see the servers you manage.';
-    app.replaceChildren(stateScreen('Log in to continue', msg, h('a', { class: 'btn lg', href: '/auth/login' }, 'Log in with Discord')));
+    app.replaceChildren(stateScreen('Log in to continue', msg, h('a', { class: 'btn lg', href: '/auth/login' }, 'Log in with Discord')),
+      h('section', { class: 'seo-static' }, h('h1', {}, 'The Rex dashboard'), h('p', {}, 'Rex is an all-in-one Discord bot. Log in with Discord, pick a server you manage and change every setting from your browser: moderation and AutoMod, support tickets, levels and economy, welcome messages and logs, security, and your own custom commands. Every change is checked against your Discord permissions.'),
+        h('p', {}, h('a', { href: '/about' }, 'About Rex'), ' · ', h('a', { href: '/commands' }, 'Commands'), ' · ', h('a', { href: '/premium' }, 'Premium'), ' · ', h('a', { href: '/support' }, 'Support'))));
     return;
   }
 

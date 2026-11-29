@@ -16,7 +16,7 @@
       h('div', {},
         h('h1', {}, 'REX'),
         h('div', { class: 'tagline' }, h('span', {}, 'Smart'), h('i', {}, '/'), h('span', {}, 'Helpful'), h('i', {}, '/'), h('span', {}, 'Always here')),
-        h('p', { class: 'lead' }, 'Moderation, tickets, levels, games and security in one Discord bot, with a website where you set it all up. Log in, pick your server, change what you need.'),
+        h('p', { class: 'lead' }, 'Rex is the all-in-one Discord bot: moderation, AutoMod, tickets, levels, economy, giveaways, security and AI, with a website where you set it all up. Log in, pick your server, change what you need.'),
         h('div', { class: 'cta' },
           h('a', { class: 'btn lg', href: inviteUrl, target: inviteUrl.startsWith('http') ? '_blank' : null, rel: 'noopener noreferrer' }, 'Add Rex to your server'),
           h('a', { class: 'btn ghost lg', href: '/dashboard' }, 'Open the dashboard'),

@@ -340,7 +340,7 @@ def sanitize_guild(raw):
     if isinstance(raw.get("values"), dict):
         for key, value in list(raw["values"].items())[:200]:
             if isinstance(key, str) and len(key) <= 80:
-                values[key] = value if key in ("premium_ticket_panels", "ticket_panels", "application_forms") and isinstance(value, list) and len(json.dumps(value)) < 200000 else sanitize_value(value)
+                values[key] = value if (key in ("premium_ticket_panels", "ticket_panels", "application_forms", "builder_commands", "builder_events", "level_roles") or (isinstance(value, list) and value and all(isinstance(x, dict) for x in value[:5]))) and isinstance(value, list) and len(json.dumps(value)) < 400000 else sanitize_value(value)
     return {
         "id": gid,
         "name": clean_str(raw.get("name"), 100) or "Unknown server",

@@ -1063,7 +1063,7 @@ body.page-studio .srv-spacer { display: none; }
 .subnav a, .tabs button, .chip, .upd-chip, .inbox-folders button { border-radius: var(--r-ctl); }
 .owner-strip button, .doc-date, .upd-pill, .upd-tag, .upd-badge, .wl-ill { border-radius: var(--r-sm); }
 .pill { border-radius: var(--r-ctl); white-space: nowrap; }
-.bld-node { border-radius: var(--r-ctl); max-width: 100%; overflow-wrap: anywhere; }
+.bld-node { border-radius: var(--r-ctl); width: max-content; max-width: min(100%, 360px); overflow-wrap: break-word; }
 .bld-plus { border-radius: var(--r-ctl); }
 .savebar { border-radius: var(--r-card); flex-wrap: wrap; justify-content: center; max-width: calc(100vw - 20px); padding: 10px 14px; }
 .badge, .inc-pill { white-space: nowrap; }
@@ -1127,3 +1127,8 @@ html.app-mode .console, html.app-mode .support-btn { display: none; }
   html.app-mode .wl-top { bottom: calc(76px + var(--sab)); }
 }
 html.app-mode .tab-sheet { align-content: start; }
+
+/* Plain text for search engines; the page scripts replace it as soon as they run. */
+.seo-static { max-width: 760px; margin: 40px auto; padding: 0 4px; color: var(--muted, #9fb2c8); line-height: 1.6; }
+.seo-static h1 { font-size: 1.6rem; margin: 0 0 10px; color: var(--ink, #e8f7ff); }
+.seo-static a { color: inherit; text-decoration: underline; }
