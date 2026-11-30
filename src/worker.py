@@ -34,6 +34,7 @@ from workers import Response, WorkerEntrypoint
 
 import features
 import apply
+import roblox
 from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
@@ -197,7 +198,7 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -627,6 +628,8 @@ class Default(WorkerEntrypoint):
             return await features.pages_public(self, request, path, await self.get_session(request))
         if path.startswith("/api/img/") and method == "GET":
             return await self.api_img_get(path)
+        if path.startswith("/api/rbx/"):
+            return await roblox.game_route(self, request, url, path, method)
         if path.startswith("/api/bot/"):
             return await self.route_bot(request, path, method)
         if path.startswith("/api/"):
@@ -1091,6 +1094,8 @@ class Default(WorkerEntrypoint):
             return await self.api_upload(request, url, session)
         if path == "/api/transcript" and method == "DELETE":
             return await self.api_transcript_delete(request, url, session)
+        if path.startswith("/api/developer/") or path == "/api/roblox/actions":
+            return await roblox.user_route(self, request, url, path, method, session)
         if path.startswith("/api/owner/"):
             return await self.route_owner(request, url, path, method, session)
         if path == "/api/email/prefs":
@@ -1169,6 +1174,7 @@ class Default(WorkerEntrypoint):
             "user": {"id": user["id"], "name": user["name"], "username": user["username"],
                      "avatar_url": avatar_url(user["id"], user["avatar"])},
             "is_owner": self.is_owner(session),
+            "developer": await roblox.dev_state(self, session),
             "profile": profile,
             "servers_managed": len(session["guilds"]),
             "bot_online": await self.bot_online(),
@@ -1537,6 +1543,8 @@ class Default(WorkerEntrypoint):
             await self.save_session(request, session)
             return json_response({"owner_mode": session["om"]})
         self.require_owner_mode(session)
+        if path.startswith("/api/owner/developers"):
+            return await roblox.owner_route(self, request, url, path, method, session)
         if path == "/api/owner/servers" and method == "GET":
             index = await self.store.get("bot:guilds") or {}
             rows = [{"id": gid, "name": v.get("n"), "icon_url": icon_url(gid, v.get("i")), "tier": v.get("t", "free"),
@@ -1827,6 +1835,8 @@ class Default(WorkerEntrypoint):
                     await features.fire(self, "bot_leaves_server", str(left["oi"]), urlparse(request.url), {"server": left.get("n", "")})
             await self.store.delete("guild:" + gid)
             return json_response({"ok": True})
+        if tail[:1] == ["rbx"]:
+            return await roblox.bot_route(self, request, tail[1:], method)
         if tail == ["event"] and method == "POST":
             body = await self.read_json(request, 2048)
             ev, uid = (body.get("event") if isinstance(body, dict) else ""), str((body or {}).get("uid") or "")
@@ -1907,9 +1917,10 @@ class Default(WorkerEntrypoint):
         pending.sort(key=lambda p: (-TIER_WEIGHT.get((index.get(p["gid"]) or {}).get("t", "free"), 1) if p["gid"] != "_" else -9, ))
         watch = await self.store.get("watch") or {}
         recent = [uid for uid, ts in watch.items() if t - int(ts) < WATCH_MAX_AGE][:200]
-        hot = bool(pending) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
+        rbx_events = await roblox.take_events(self)
+        hot = bool(pending) or bool(rbx_events) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
         xpq = await self.store.get("xpq") or {}
-        return json_response({"pending": pending[:50], "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
+        return json_response({"pending": pending[:50], "rbx": rbx_events, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
 
     async def bot_ack(self, body, url=None):
         if not isinstance(body, dict):

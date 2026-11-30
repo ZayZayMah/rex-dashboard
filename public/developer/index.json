@@ -1,0 +1,12 @@
+[
+ {
+  "slug": "player-tools",
+  "name": "Player tools",
+  "summary": "Heal, set walk speed, set jump power, respawn a player."
+ },
+ {
+  "slug": "server-announce",
+  "name": "Server info",
+  "summary": "Count players and read server uptime."
+ }
+]

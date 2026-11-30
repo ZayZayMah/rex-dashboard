@@ -1,6 +1,33 @@
 {
- "build": "80a60197a8",
+ "build": "1a12356734",
  "entries": [
+  {
+   "id": "w-2026-11-30-gamepage",
+   "date": "2026-11-30",
+   "kind": "website",
+   "topic": "updates",
+   "title": "Game control room for linked Roblox games",
+   "summary": "Every linked game gets its own page in the game's colours, with live servers, players and controls.",
+   "items": [
+    "🖥️ See every running game server and who is in it.",
+    "🕹️ Control each server or player: details, stats, money, kick, announce, shut down, plus your own actions.",
+    "🎨 The page takes its colours from the game's icon, and you can restyle it or ask Rex AI for a look.",
+    "🔁 Copy the bridge script again once to get the new built-in actions."
+   ]
+  },
+  {
+   "id": "w-2026-11-30-roblox",
+   "date": "2026-11-30",
+   "kind": "website",
+   "topic": "updates",
+   "title": "Link a Roblox game to Rex",
+   "summary": "Ultra servers can connect a Roblox game so Rex can give money, read stats and run game actions.",
+   "items": [
+    "🎮 New Developer page (invite-only) to create the link, copy the game script and test actions.",
+    "🤖 Describe what you want and Rex AI writes the game file. If it can't, send your game data to the Rex team.",
+    "🧱 New Roblox blocks and events in the custom command builder."
+   ]
+  },
   {
    "id": "w-2026-11-29-seo",
    "date": "2026-11-29",

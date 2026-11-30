@@ -5,7 +5,7 @@
   if (REX.blocked) return;
   if (!me) return app.replaceChildren(stateScreen('Log in first', 'Log in with Discord to see your Rex profile.', h('a', { class: 'btn', href: '/auth/login' }, 'Log in with Discord')));
 
-  let data = null, fast = null, tries = 0;
+  let data = null, fast = null, tries = 0, secretOpen = false, taps = 0;
   const hero = h('div', { class: 'prof-hero' });
   const body = h('div', { class: 'wrap narrow stack', style: 'padding-bottom:60px' });
   app.replaceChildren(hero, body);
@@ -17,7 +17,7 @@
     const totalXp = p ? p.servers.reduce((a, s) => a + s.xp, 0) + (p.web_xp || 0) : 0;
     const best = p && p.servers.length ? p.servers[0] : null;
     hero.replaceChildren(h('div', { class: 'wrap narrow center' },
-      h('img', { class: 'prof-avatar', src: u.avatar_url, alt: '', width: 128, height: 128 }),
+      h('img', { class: 'prof-avatar', src: u.avatar_url, alt: '', width: 128, height: 128, onclick: () => { if (++taps >= 7 && !secretOpen) { secretOpen = true; draw(); } } }),
       h('h1', {}, u.name), h('div', { class: 'muted' }, '@' + u.username),
       h('div', { style: 'display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap' },
         p && p.account_premium ? tierBadge('premium') : null, data.is_owner ? h('span', { class: 'badge warn' }, 'Rex owner') : null)));
@@ -44,6 +44,14 @@
       })));
       if (p.account_premium) body.append(h('div', { class: 'frame' }, h('b', {}, 'Account premium is active'),
         h('div', { class: 'muted small' }, p.account_premium.expires ? 'Until ' + fmtDate(p.account_premium.expires) : 'Never expires')));
+    }
+    const dv = data.developer;
+    if (dv && (dv === 'approved' || dv === 'owner')) body.append(h('div', { class: 'frame', style: 'text-align:center' }, h('h3', {}, 'Developer tools'), h('p', { class: 'muted small' }, 'Link a Roblox game to a Rex server.'), h('a', { class: 'btn', href: '/developer' }, 'Open developer page')));
+    else if (dv === 'pending') body.append(h('div', { class: 'frame', style: 'text-align:center' }, h('b', {}, 'Developer request sent'), h('div', { class: 'muted small' }, 'A Rex owner will look at it.')));
+    else if (secretOpen && dv) {
+      const why = h('input', { type: 'text', maxlength: 300, placeholder: 'What will you build? (short)' });
+      body.append(h('div', { class: 'frame stack' }, h('h3', {}, 'Developer access'), h('p', { class: 'muted small' }, (dv === 'denied' ? 'Your last request was declined. You can ask again after a week. ' : dv === 'revoked' ? 'Your access was removed. ' : '') + 'Developers can link Roblox games to Rex. A Rex owner has to approve you, and the server needs Rex Ultra.'), why,
+        h('button', { class: 'btn', type: 'button', onclick: async () => { try { await api('/api/developer/request', { method: 'POST', body: { note: why.value } }); toast('Request sent', 'ok'); data.developer = 'pending'; draw(); } catch (e) { toast(e.message, 'bad'); } } }, 'Ask for access')));
     }
     if (data.is_owner) body.append(h('div', { class: 'frame', style: 'text-align:center' },
       h('h3', {}, 'Rex owner tools'), h('p', { class: 'muted small' }, 'Codes, servers, users and website settings.'),

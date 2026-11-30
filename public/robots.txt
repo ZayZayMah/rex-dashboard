@@ -6,6 +6,8 @@ Disallow: /auth/
 Disallow: /owner
 Disallow: /admin
 Disallow: /profile
+Disallow: /developer
+Disallow: /game
 Disallow: /server
 Disallow: /studio
 Disallow: /email-builder

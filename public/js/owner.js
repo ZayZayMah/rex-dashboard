@@ -12,7 +12,7 @@
 
   const B = (me.beta || {});
   /* Tabs are grouped so the top row stays short: a group shows its own row of sub-tabs underneath. */
-  const LEAVES = [['tools', 'Tools', 'tools'], ['website', 'Website', 'website'], ['servers', 'Servers', 'people'], ['users', 'Users', 'people']];
+  const LEAVES = [['tools', 'Tools', 'tools'], ['website', 'Website', 'website'], ['servers', 'Servers', 'people'], ['users', 'Users', 'people'], ['developers', 'Developers', 'people']];
   if (B.support && B.support !== 'off') LEAVES.push(['support', 'Support', 'support']);
   if (B.email && B.email !== 'off') LEAVES.push(['inbox', 'Inbox', 'mail'], ['email', 'Email', 'mail']);
   if (B.pages && B.pages !== 'off') LEAVES.push(['pages', 'Pages', 'content']);
@@ -475,6 +475,23 @@
   }
 
   /* ---- audit */
+  async function developersTab() {
+    const d = await api('/api/owner/developers');
+    const ops = async (uid, op) => { try { await api('/api/owner/developers', { method: 'POST', body: { uid, op } }); toast('Done', 'ok'); render(); } catch (e) { toast(e.message, 'bad'); } };
+    const label = { pending: 'Waiting', approved: 'Approved', denied: 'Denied', revoked: 'Revoked' };
+    const people = d.developers.length ? d.developers.map((p) => h('div', { class: 'frame', style: 'display:flex;gap:10px;align-items:center;flex-wrap:wrap' },
+      h('div', { class: 'grow' }, h('b', {}, p.n || p.uid), ' ', h('span', { class: 'muted small' }, '@' + (p.u || '') + ' - ' + (label[p.s] || p.s)), p.w ? h('div', { class: 'muted small' }, 'Why: ' + p.w) : null),
+      p.s !== 'approved' ? h('button', { class: 'btn', type: 'button', onclick: () => ops(p.uid, 'approve') }, 'Approve') : null,
+      p.s === 'pending' ? h('button', { class: 'btn ghost', type: 'button', onclick: () => ops(p.uid, 'deny') }, 'Deny') : null,
+      p.s === 'approved' ? h('button', { class: 'btn ghost', type: 'button', onclick: () => ops(p.uid, 'revoke') }, 'Revoke') : null)) : [h('p', { class: 'muted' }, 'Nobody has asked yet.')];
+    const helps = d.help.length ? d.help.map((x) => h('div', { class: 'frame stack' },
+      h('div', {}, h('b', {}, x.name), ' ', h('span', { class: 'muted small' }, 'server ' + x.gid + (x.done ? ' - done' : ''))), h('div', {}, x.desc), x.want ? h('div', { class: 'muted small' }, 'Wants: ' + x.want) : null,
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' },
+        x.scan_len ? h('button', { class: 'btn ghost', type: 'button', onclick: async () => { try { const r = await api('/api/owner/developers/help?id=' + x.id); await navigator.clipboard.writeText(JSON.stringify(r, null, 1)); toast('Copied the request and scan data', 'ok'); } catch (e) { toast(e.message, 'bad'); } } }, 'Copy scan data (' + x.scan_len + ' chars)') : null,
+        h('button', { class: 'btn ghost', type: 'button', onclick: async () => { try { await api('/api/owner/developers/help', { method: 'POST', body: { id: x.id, done: !x.done } }); render(); } catch (e) { toast(e.message, 'bad'); } } }, x.done ? 'Mark open' : 'Mark done')))) : [h('p', { class: 'muted' }, 'No help requests.')];
+    return h('div', { class: 'stack' }, h('h2', {}, 'Roblox developers'), h('p', { class: 'muted small' }, 'People you approve can open the Developer page. They also need Ultra and admin on the server they link.'), ...people, h('h3', {}, 'Help requests'), ...helps);
+  }
+
   async function auditTab() {
     const d = await api('/api/owner/audit');
     if (!d.items.length) return h('div', { class: 'well center' }, h('p', { class: 'muted', style: 'margin:0' }, 'Nothing has been recorded yet.'));
@@ -704,6 +721,7 @@
       else if (tab === 'pages') node = await pagesTab();
       else if (tab === 'updates') node = await updatesTab();
       else if (tab === 'welcome') node = await welcomeTab();
+      else if (tab === 'developers') node = await developersTab();
       else if (tab === 'audit') node = await auditTab();
       else node = await healthTab();
       pane.replaceChildren(node);

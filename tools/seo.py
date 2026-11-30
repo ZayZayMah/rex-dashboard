@@ -47,7 +47,7 @@ PAGES = {
    "Read the Rex guides: getting started, commands and settings, plans, moderation, security, troubleshooting, FAQ, terms and privacy.", True,
    "Rex documentation", "Guides for the Rex Discord bot: getting started, commands and settings, plans and billing, moderation, security, troubleshooting, FAQ, terms and privacy.", 0.7, "monthly"),
 }
-NOINDEX = ["404.html", "admin.html", "apply.html", "command.html", "email-builder.html", "email-prefs.html", "incident.html", "owner.html", "page-builder.html", "page.html", "profile.html", "server.html", "studio.html", "transcript.html"]
+NOINDEX = ["404.html", "admin.html", "apply.html", "command.html", "developer.html", "game.html", "email-builder.html", "email-prefs.html", "incident.html", "owner.html", "page-builder.html", "page.html", "profile.html", "server.html", "studio.html", "transcript.html"]
 
 BEGIN, END = "<!-- seo:begin -->", "<!-- seo:end -->"
 def e(s): return html.escape(s, quote=True)
@@ -151,6 +151,8 @@ Disallow: /auth/
 Disallow: /owner
 Disallow: /admin
 Disallow: /profile
+Disallow: /developer
+Disallow: /game
 Disallow: /server
 Disallow: /studio
 Disallow: /email-builder

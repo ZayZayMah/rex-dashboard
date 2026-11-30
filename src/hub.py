@@ -76,7 +76,7 @@ class Hub(DurableObject):
             return _j({"ok": True, "found": rec is not None, "value": rec["v"] if rec else None, "ver": self._version()})
         if op == "put":
             self._put(key, msg.get("value"), msg.get("ttl"))
-            ver = self._bump() if key in ("q:all", "xpq") else self._version()
+            ver = self._bump() if key in ("q:all", "xpq", "rbx:ev") else self._version()
             return _j({"ok": True, "ver": ver})
         if op == "delete":
             self.ctx.storage.kv.delete(key)
