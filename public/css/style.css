@@ -1132,3 +1132,23 @@ html.app-mode .tab-sheet { align-content: start; }
 .seo-static { max-width: 760px; margin: 40px auto; padding: 0 4px; color: var(--muted, #9fb2c8); line-height: 1.6; }
 .seo-static h1 { font-size: 1.6rem; margin: 0 0 10px; color: var(--ink, #e8f7ff); }
 .seo-static a { color: inherit; text-decoration: underline; }
+
+/* developer hub and setup steps */
+.dv .row-b { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.dv .dv-tools { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.dv .dv-tool { text-align: left; display: grid; gap: 6px; padding: 20px; border-radius: 14px; border: 1px solid var(--line, #3a3d44); background: var(--card, rgba(255,255,255,.04)); color: inherit; cursor: pointer; font: inherit; }
+.dv .dv-tool:hover:not(.off) { border-color: var(--accent, #7c5cff); }
+.dv .dv-tool.off { opacity: .5; cursor: default; }
+.dv .dv-ic { font-size: 28px; }
+.dv .dv-proj { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 0; border-top: 1px solid var(--line, #3a3d44); }
+.dv .dv-steps { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0; overflow-x: auto; }
+.dv .dv-steps li { flex: 1; min-width: 92px; display: grid; gap: 4px; justify-items: center; text-align: center; font-size: 12px; opacity: .55; }
+.dv .dv-steps li span { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--line, #3a3d44); font-weight: 700; }
+.dv .dv-steps li.now, .dv .dv-steps li.done { opacity: 1; } .dv .dv-steps li.now span { background: var(--accent, #7c5cff); color: #fff; } .dv .dv-steps li.done span { background: #3ddc84; color: #04130a; }
+.dv .dv-steps em { font-style: normal; }
+.dv .dv-img { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line, #3a3d44); display: block; }
+.dv .dv-card input[type=text], .dv .dv-card select, .dv .dv-card textarea { width: 100%; }
+.dv .dv-feat { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; } .dv .dv-feat span { display: grid; gap: 2px; } .dv .dv-feat input { width: auto; margin-top: 4px; }
+.dv .dv-bang { width: 34px; height: 34px; border-radius: 50%; border: 0; background: #e5484d; color: #fff; font: 800 18px/1 system-ui; cursor: pointer; }
+.dv .warnbox { background: rgba(229,72,77,.12); border: 1px solid #e5484d; border-radius: 10px; padding: 10px 12px; }
+.dv ol, .dv ul { padding-left: 22px; margin: 6px 0; display: grid; gap: 4px; }

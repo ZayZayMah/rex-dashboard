@@ -1,6 +1,22 @@
 {
- "build": "1a12356734",
+ "build": "e907303012",
  "entries": [
+  {
+   "id": "w-2026-11-30-devsetup",
+   "date": "2026-11-30",
+   "kind": "website",
+   "topic": "updates",
+   "title": "New Developer hub and guided Roblox setup",
+   "summary": "The Developer page is now a hub with a five-step setup, Studio guide pictures and a Stats tab in the control room.",
+   "items": [
+    "🧩 Developer hub: pick a tool, open your projects or start a new one.",
+    "🪜 Setup one step at a time: game info, add the script (with pictures), tell Rex about your game, choose features, build.",
+    "🤖 Rex AI asks questions that fit your game. A red ! sends everything to the Rex team if the AI can't help.",
+    "📈 Control room Stats tab: players now, average per day, joins and Robux your game reported.",
+    "🖥️ More controls: set time, gravity, give everyone money.",
+    "🔧 The server chooser now lists every server you manage and says why one can't be used."
+   ]
+  },
   {
    "id": "w-2026-11-30-gamepage",
    "date": "2026-11-30",

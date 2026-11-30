@@ -164,6 +164,30 @@ Handlers.shutdown_server = function(a)
 	return { shuttingDown = true }
 end
 
+Handlers.set_time = function(a)
+	local t = math.clamp(tonumber(a.hour) or 12, 0, 24)
+	game:GetService("Lighting").ClockTime = t
+	return { hour = t }
+end
+
+Handlers.set_gravity = function(a)
+	local g = math.clamp(tonumber(a.amount) or 196.2, 0, 1000)
+	workspace.Gravity = g
+	return { gravity = g }
+end
+
+Handlers.give_all_stat = function(a)
+	local amount = math.floor(tonumber(a.amount) or 0)
+	if amount == 0 then error("bad_amount") end
+	local n = 0
+	for _, pl in ipairs(Players:GetPlayers()) do
+		local s = statOf(pl, a.stat or DEFAULT_STAT)
+		s.Value = math.max(0, s.Value + amount)
+		n += 1
+	end
+	return { players = n, amount = amount }
+end
+
 Handlers.server_info = function()
 	return { jobId = game.JobId, players = #Players:GetPlayers(), maxPlayers = Players.MaxPlayers, uptimeSeconds = math.floor(time()), placeVersion = game.PlaceVersion, studio = game:GetService("RunService"):IsStudio() }
 end
@@ -191,6 +215,21 @@ function Rex.event(name, info)
 	end)
 end
 _G.Rex = Rex
+
+----------------------------------------------------------------- Robux the game earns (reported to Rex so the control room can show it)
+-- Only sales this script sees while a server is running are counted, and the number is the price before Roblox's cut.
+local MarketplaceService = game:GetService("MarketplaceService")
+local function reportSale(userId, assetId, kind)
+	local ok, info = pcall(function() return MarketplaceService:GetProductInfo(assetId, kind) end)
+	if not ok or type(info) ~= "table" then return end
+	local price = tonumber(info.PriceInRobux) or 0
+	if price <= 0 then return end
+	Rex.event("purchase", { robux = price, item = tostring(info.Name or ""):sub(1, 60), kind = (kind == Enum.InfoType.GamePass) and "gamepass" or "product", player = Players:GetPlayerByUserId(userId) })
+end
+pcall(function()
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player, id, purchased) if purchased then reportSale(player.UserId, id, Enum.InfoType.GamePass) end end)
+	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId, id, purchased) if purchased then reportSale(userId, id, Enum.InfoType.Product) end end)
+end)
 
 ----------------------------------------------------------------- the loop
 local wait = POLL_SECONDS

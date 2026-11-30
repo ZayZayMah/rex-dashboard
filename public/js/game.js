@@ -173,6 +173,31 @@ ev.OnClientEvent:Connect(function(msg)
 	l.TextScaled = true; l.Font = Enum.Font.GothamBold; l.Text = tostring(msg); l.Parent = gui
 	Instance.new("UICorner", l); task.delay(6, function() l:Destroy() end)
 end)`;
+  let statsData = null, statsAt = 0;
+  function bars(days, key, label, fmt) {
+    const max = Math.max(1, ...days.map((d) => d[key])); const W = 560, H = 120, bw = W / days.length;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', `0 0 ${W} ${H + 18}`); svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label); svg.style.width = '100%';
+    days.forEach((d, i) => { const hh = Math.round(d[key] / max * H); const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      r.setAttribute('x', i * bw + 3); r.setAttribute('y', H - hh); r.setAttribute('width', bw - 6); r.setAttribute('height', Math.max(hh, d[key] ? 2 : 0)); r.setAttribute('rx', 3); r.setAttribute('fill', 'var(--a)');
+      const tt = document.createElementNS('http://www.w3.org/2000/svg', 'title'); tt.textContent = d.d + ': ' + (fmt ? fmt(d[key]) : d[key]); r.append(tt); svg.append(r);
+      if (i % 3 === 0 || i === days.length - 1) { const x = document.createElementNS('http://www.w3.org/2000/svg', 'text'); x.setAttribute('x', i * bw + bw / 2); x.setAttribute('y', H + 14); x.setAttribute('text-anchor', 'middle'); x.setAttribute('font-size', '10'); x.setAttribute('fill', 'currentColor'); x.setAttribute('opacity', '.6'); x.textContent = d.d.slice(5); svg.append(x); } });
+    return svg;
+  }
+  function statsTab() {
+    const box = h('div', { class: 'stack' }, h('span', { class: 'mut' }, 'Loading numbers...'));
+    const draw2 = () => { const s = statsData, n = players().length;
+      const tile = (v, l, sub) => h('div', { class: 'card' }, h('div', { style: 'font-size:28px;font-weight:800;color:var(--a)' }, String(v)), h('div', {}, l), sub ? h('div', { class: 'mut' }, sub) : null);
+      box.replaceChildren(
+        h('div', { class: 'grid' }, tile(n, 'Players in the game now', live.servers.length + ' server(s)'), tile(s.today.peak, 'Peak players today'), tile(s.avg_per_day, 'Average players per day', 'Mean of the last 14 days with activity'), tile(s.joins_7, 'Joins in the last 7 days', s.today.joins + ' today'),
+          tile(fmtNum(s.robux_today), 'Robux today', 'Reported by your game'), tile(fmtNum(s.robux_7), 'Robux in 7 days', fmtNum(s.robux_14) + ' in 14 days'), G.playing != null ? tile(fmtNum(G.playing), 'Playing on Roblox right now', 'All servers, from Roblox') : null, G.visits != null ? tile(fmtNum(G.visits), 'Total visits', 'From Roblox') : null),
+        h('div', { class: 'card' }, h('b', {}, 'Average players, last 14 days'), bars(s.days, 'avg', 'Average players per day')),
+        h('div', { class: 'card' }, h('b', {}, 'Robux earned, last 14 days'), bars(s.days, 'robux', 'Robux per day', fmtNum)),
+        h('p', { class: 'mut' }, 'Player numbers are sampled by Rex once a minute while your game has the Rex script running, so days when no server was running show zero. Robux is the price of the gamepass and developer-product sales your game saw while the Rex script was running, before Roblox\'s cut. It will not match Roblox\'s own Creator Hub numbers exactly, and sales while no server runs the script are missed.'));
+    };
+    if (statsData && Date.now() - statsAt < 30000) draw2();
+    else api('/api/developer/game/stats?gid=' + encodeURIComponent(gid)).then((r) => { statsData = r; statsAt = Date.now(); draw2(); }).catch((e) => box.replaceChildren(h('div', { class: 'empty card' }, e.message)));
+    return box;
+  }
   function styleTab() {
     const t = Object.assign({}, theme);
     const col = (k, l) => h('label', { class: 'row' }, h('input', { type: 'color', value: t[k], oninput: (e) => { t[k] = e.target.value; t.mode = 'custom'; } }), l);
@@ -190,7 +215,7 @@ end)`;
       h('div', { class: 'stack', style: 'border-top:1px dashed var(--ln);padding-top:10px' }, hint, h('button', { class: 'b alt', type: 'button', onclick: async (e) => { e.target.disabled = true; try { const r = await api('/api/developer/game/theme', { method: 'POST', body: { gid, op: 'suggest', hint: hint.value } }); if (!r.ok) toast(r.message, 'bad'); else { theme = Object.assign(r.theme, { mode: 'custom' }); await applyTheme(); draw(); toast('Try it, then press Save style on the next screen', 'ok'); } } catch (er) { toast(er.message, 'bad'); } e.target.disabled = false; } }, 'Let Rex AI suggest a look')));
   }
 
-  const TABS = [['servers', 'Servers'], ['players', 'Players'], ['controls', 'All controls'], ['style', 'Style']];
+  const TABS = [['servers', 'Servers'], ['players', 'Players'], ['stats', 'Stats'], ['controls', 'All controls'], ['style', 'Style']];
   const heroBox = h('div', { class: 'gm-hero' });
   const body = h('div', {});
   function drawHero() {
@@ -204,7 +229,7 @@ end)`;
   }
   function draw() {
     const tabs = h('div', { class: 'gm-tabs', role: 'tablist' }, TABS.map(([id, nm]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; draw(); } }, nm)));
-    const content = tab === 'servers' ? serversTab() : tab === 'players' ? playersTab() : tab === 'controls' ? controlsTab() : styleTab();
+    const content = tab === 'servers' ? serversTab() : tab === 'players' ? playersTab() : tab === 'stats' ? statsTab() : tab === 'controls' ? controlsTab() : styleTab();
     const keep = view.querySelector('input:focus') ? null : null;
     body.replaceChildren(tabs, content);
   }
