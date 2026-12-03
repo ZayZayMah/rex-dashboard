@@ -254,11 +254,24 @@ class Store:
             await self.kv.put(key, payload)
 
     async def put_nx(self, key, value, ttl=None):
-        """Create a key only if it does not exist yet. Atomic when the Hub is there; the claim code refuses to run without it."""
-        if not self._hot(key):
+        """Create a key only if it does not exist yet. Atomic when the Hub works. If the Hub is missing or errors, it falls back to KV
+        (check, then write), which is not perfectly atomic but is fine for one person opening one door."""
+        if self._hot(key):
+            try:
+                out = await self.hub_call({"op": "putnx", "key": key, "value": value, "ttl": ttl})
+                if "created" in out:
+                    return bool(out.get("created"))
+                self.hub_error = "putnx not supported by the deployed Hub"
+            except Exception as err:
+                self.hub_error = type(err).__name__ + ": " + str(err)[:160]
+        if await self.kv.get(key) is not None:
             return False
-        out = await self.hub_call({"op": "putnx", "key": key, "value": value, "ttl": ttl})
-        return bool(out.get("created"))
+        payload = json.dumps(value, separators=(",", ":"))
+        if ttl:
+            await self.kv.put(key, payload, to_js({"expirationTtl": max(60, int(ttl))}, dict_converter=Object.fromEntries))
+        else:
+            await self.kv.put(key, payload)
+        return True
 
     async def delete(self, key):
         if self._hot(key):

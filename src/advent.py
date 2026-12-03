@@ -210,8 +210,6 @@ async def _bump_stats(w, prize, day, new_user):
 # ------------------------------------------------------------------ claiming
 async def claim(w, uid, name, src, test=False):
     """Opens today's door for this person. Returns {ok, already, claim, state}."""
-    if w.store.hub is None:
-        return {"ok": False, "error": "The advent calendar needs the Hub to be running."}
     st = await state(w)
     if not st["on"]:
         return {"ok": False, "error": "The advent calendar isn't open right now."}
@@ -399,7 +397,7 @@ async def _owner_route(w, request, url, path, method, session):
         cfg = await _cfg(w)
         s = await w.store.get("adv:stats") or {"claims": {}, "prizes": {}, "users": 0}
         return json_response({"cfg": {"on": bool(cfg.get("on")), "day": cfg.get("day"), "next_at": cfg.get("next_at"), "dm_sent": bool(cfg.get("dm_sent"))}, "state": await state(w), "stats": s, "finale": await finale(w),
-                              "msgs": len(await w.store.get("adv:msgs") or [])})
+                              "msgs": len(await w.store.get("adv:msgs") or []), "hub_error": w.store.hub_error or ""})
     w.check_mutation(request, url, session)
     body = await w.read_json(request, 1024)
     op = body.get("op")

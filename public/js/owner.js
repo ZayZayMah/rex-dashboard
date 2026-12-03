@@ -498,6 +498,7 @@
           h('button', { class: 'btn ghost', type: 'button', onclick: () => post({ op: 'undo_me', day: st.day || 1 }, 'Your claim for today was cleared') }, 'Clear my claim for today')), prev),
       h('div', { class: 'frame stack' }, h('h3', { style: 'margin:0' }, 'Stats'), h('p', { class: 'muted small', style: 'margin:0' }, d.finale.total + ' doors opened by ' + d.finale.people + ' people. Discord messages kept up to date: ' + d.msgs + '.'),
         top.length ? h('p', { class: 'small', style: 'margin:0' }, top.map(([k, n]) => k + ' × ' + n).join(' · ')) : null,
+        d.hub_error ? h('p', { class: 'small', style: 'margin:0;color:#ff8a8a' }, 'Hub problem (falling back to KV): ' + d.hub_error) : null,
         h('p', { class: 'small muted', style: 'margin:0' }, 'Post the Discord message with /messages → Advent calendar (official server, owners only).')));
   }
 
