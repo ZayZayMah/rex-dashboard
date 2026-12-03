@@ -113,3 +113,26 @@ Pages are plain files in `public/data/docs/*.md` (first lines: `title:`, `update
 - **Christmas** now matches the website's Midwinter theme: evergreen night, warm gold, cream type, thin gold rules, Fraunces and Figtree fonts.
 - New files: `src/emailgen.py` (all generators, no storage), `public/js/mailgen.js` (shared forms). The Worker adds `/api/owner/email/gen` and `/api/owner/email/inbox...` (owner mode only).
 - KV writes: previews and the wizard only write when you press Preview; opening the Inbox only writes when Google hands out a new access token (about once an hour).
+
+
+## Round 8: inbox, codes, guide
+
+- **Inbox** (Owner tools > Mail > Inbox): folders (Inbox, Starred, Sent, Drafts, Junk, Trash, All mail, your labels), unread counts, select several and archive/junk/trash/mark read, star, move to a label. Emails open in a sandboxed frame exactly as they were sent (images included; scripts are removed; "Block images" and "Show plain text" switches). "Reply in the email builder" opens `/email-builder?reply=<thread>` with the Follow Up template and a **Send reply** button. Needs the `gmail.modify` permission (reconnect Gmail once if the inbox says it can't read yet).
+- **Unique codes in emails**: in the email builder, a text box has **🎟 Generate a code** (and a **🎟 Code** button in the top bar). It inserts `{code}` and lets you pick type, what it gives, uses per code and how many days it can be redeemed. Every email sent gets a different code; the website asks the bot to register the codes (one queue request per batch of 8) *before* sending. If the bot is offline, sending stops with a message and nothing goes out. Previews and test emails show a fake sample code. **Needs the new bot update** (`register_codes`, `valid_days`).
+- **Premade update pages** can be deleted (links to them become `/` in pages and `{site_url}` in emails). A deleted page stays gone until a newer update uses that topic, and topic pages remove themselves when their update leaves the website.
+- **/welcome guide**: public page with a Jump to list, annotated screenshots in `public/img/welcome/`. Edit it in Owner tools > Pages & updates > Welcome guide (stored in KV as `welcome`; "Reset" brings back the built-in text in `public/js/welcome.js`). Pictures labelled *Illustration* are drawings of Discord, not real screenshots. The support helper links to guide sections (`/welcome#add-rex`, `#tickets`, `#profile-email`, `#ticket-forwarding`, `#premium`).
+
+
+## Custom emojis
+
+- `public/img/emoji/` holds the Rex icon set (SVG). `public/js/app.js` swaps everyday emoji (✅ ❌ 🎫 💡 ...) in the site's text for these icons automatically; seasonal and decorative emoji are left alone, and the email/page builder canvas is skipped so emails still send real emoji.
+- The Discord PNGs, the upload script and the generator are in `rex-emojis.zip` (not part of the site). The bot side is `rex_emoji.py` + `emoji_ids.json`.
+
+## Studio (new)
+- `public/studio.html` is the Studio page (commands and events). It reuses `js/server.js` (loading + saving) in a `page-studio` mode and `js/builder.js` with `studio: true`, which draws a pan/zoom board. Blocks keep an `x`/`y`; they run top to bottom by `y`.
+- New blocks and events exist in both `builder.js` and the bot's `rex_builder.py` (`BLOCK_TYPES`, `clean_blocks`, executor, `TRIGGERS`). Add a block in both places.
+- Emoji codes: `:rex_name:` in a message becomes Rex's emoji (or the regular one when the server turns "Use Rex's own emojis" off). The picker button is `window.RexEmoji`.
+
+
+## Live connection (Hub)
+The bot and website talk through a Durable Object (`src/hub.py`, binding `HUB` in `wrangler.jsonc`) with long-polling, so changes apply almost instantly. If the binding is missing the site falls back to KV (slow, up to ~60s).

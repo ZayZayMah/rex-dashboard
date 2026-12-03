@@ -1,0 +1,68 @@
+{
+ "name": "Player tools",
+ "summary": "Heal, set walk speed, set jump power, respawn a player.",
+ "actions": [
+  {
+   "name": "heal_player",
+   "label": "Heal a player",
+   "description": "Sets health to full.",
+   "params": [
+    {
+     "k": "player",
+     "label": "Player",
+     "type": "player"
+    }
+   ]
+  },
+  {
+   "name": "set_walkspeed",
+   "label": "Set walk speed",
+   "description": "Between 0 and 100.",
+   "params": [
+    {
+     "k": "player",
+     "label": "Player",
+     "type": "player"
+    },
+    {
+     "k": "amount",
+     "label": "Speed",
+     "type": "number"
+    }
+   ]
+  },
+  {
+   "name": "set_jumppower",
+   "label": "Set jump power",
+   "description": "Between 0 and 200.",
+   "params": [
+    {
+     "k": "player",
+     "label": "Player",
+     "type": "player"
+    },
+    {
+     "k": "amount",
+     "label": "Power",
+     "type": "number"
+    }
+   ]
+  },
+  {
+   "name": "respawn_player",
+   "label": "Respawn a player",
+   "description": "Reloads their character.",
+   "params": [
+    {
+     "k": "player",
+     "label": "Player",
+     "type": "player"
+    }
+   ]
+  }
+ ],
+ "luau": "Handlers.heal_player = function(a)\n  local pl = needPlayer(a)\n  local hum = pl.Character and pl.Character:FindFirstChildOfClass(\"Humanoid\")\n  if not hum then error(\"no_character\") end\n  hum.Health = hum.MaxHealth\n  return { health = hum.Health }\nend\nHandlers.set_walkspeed = function(a)\n  local pl = needPlayer(a)\n  local hum = pl.Character and pl.Character:FindFirstChildOfClass(\"Humanoid\")\n  if not hum then error(\"no_character\") end\n  hum.WalkSpeed = math.clamp(tonumber(a.amount) or 16, 0, 100)\n  return { walkspeed = hum.WalkSpeed }\nend\nHandlers.set_jumppower = function(a)\n  local pl = needPlayer(a)\n  local hum = pl.Character and pl.Character:FindFirstChildOfClass(\"Humanoid\")\n  if not hum then error(\"no_character\") end\n  hum.UseJumpPower = true\n  hum.JumpPower = math.clamp(tonumber(a.amount) or 50, 0, 200)\n  return { jumppower = hum.JumpPower }\nend\nHandlers.respawn_player = function(a)\n  local pl = needPlayer(a)\n  pl:LoadCharacter()\n  return { ok = true }\nend",
+ "id": "lib-player-tools",
+ "src": "library",
+ "on": true
+}

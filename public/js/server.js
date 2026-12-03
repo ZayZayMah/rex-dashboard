@@ -30,6 +30,7 @@
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const dirtyKeys = () => Object.keys(draft).filter((k) => !eq(draft[k], original[k]));
   const tierOn = (t) => t === 'free' || ownerOverride || (guild.tiers[t] && guild.tiers[t].active);
+  const secs = () => schema.sections.filter((x) => tierOn(x.tier) && (!x.only_recent || guild.recent));   // sections the plan doesn't include are hidden, not greyed out
   const lockReason = (spec) => (!tierOn(spec.tier) ? 'tier' : (spec.perm === 'admin' && !canAdmin ? 'perm' : null));
   const chanById = Object.fromEntries(guild.channels.map((c) => [c.id, c]));
   const roleById = Object.fromEntries(guild.roles.map((r) => [r.id, r]));
@@ -88,8 +89,11 @@
     const btn = h('button', { type: 'button', class: 'combo-btn', id: 'f-' + spec.key, disabled: locked ? true : null, 'aria-haspopup': 'listbox' });
     let list = null;
     const cur = () => items.find((i) => i.id === String(draft[spec.key] || ''));
+    const warn = h('div', { class: 'no-access', role: 'alert', hidden: true });
     function paintBtn() {
       const c = cur(), v = String(draft[spec.key] || '');
+      warn.hidden = !(c && c.usable === false);
+      warn.textContent = 'Rex can\'t use this ' + (c && c.dot !== undefined ? 'role (move Rex\'s role above it and give it Manage Roles)' : 'channel (give Rex View Channel, Send Messages and Embed Links there)') + '. This setting won\'t work until that is fixed.';
       btn.replaceChildren(
         c ? [c.dot !== undefined ? h('span', { class: 'dot', style: c.dot ? 'background:#' + c.dot : '' }) : h('span', { class: 'glyph' }, c.glyph || '#'), h('span', {}, c.label)]
           : v ? h('span', { class: 'muted' }, 'Unknown (' + v + ')') : h('span', { class: 'ph' }, noneLabel),
@@ -105,8 +109,8 @@
       const draw = () => {
         const f = q.value.trim().toLowerCase();
         const rows = [h('button', { type: 'button', onclick: () => pick('') }, h('span', { class: 'muted' }, noneLabel))];
-        items.filter((i) => !f || i.label.toLowerCase().includes(f)).slice(0, 120).forEach((i) => rows.push(h('button', { type: 'button', class: String(draft[spec.key]) === i.id ? 'sel' : '', onclick: () => pick(i.id) },
-          i.dot !== undefined ? h('span', { class: 'dot', style: i.dot ? 'background:#' + i.dot : '' }) : h('span', { class: 'glyph' }, i.glyph || '#'), i.label, i.parent ? h('span', { class: 'par' }, i.parent) : null)));
+        items.filter((i) => !f || i.label.toLowerCase().includes(f)).slice(0, 120).forEach((i) => rows.push(h('button', { type: 'button', class: (String(draft[spec.key]) === i.id ? 'sel' : '') + (i.usable === false ? ' off' : ''), disabled: i.usable === false ? true : null, title: i.usable === false ? 'Rex has no access to this' : null, onclick: () => pick(i.id) },
+          i.dot !== undefined ? h('span', { class: 'dot', style: i.dot ? 'background:#' + i.dot : '' }) : h('span', { class: 'glyph' }, i.glyph || '#'), i.label, i.parent ? h('span', { class: 'par' }, i.parent) : null, i.usable === false ? h('span', { class: 'par' }, 'no access') : null)));
         opts.replaceChildren(...rows);
       };
       q.addEventListener('input', draw); draw();
@@ -115,7 +119,7 @@
       setTimeout(() => document.addEventListener('mousedown', outside), 0);
     });
     paintBtn();
-    wrap.append(btn);
+    wrap.append(btn, warn);
     return wrap;
   }
   function tagControl(spec, locked) {
@@ -213,7 +217,7 @@
     const field = (label, el) => h('label', { class: 'tt-f' }, h('span', {}, label), el);
     const sel = (opts, val, on) => { const e = h('select', { disabled: dis }, opts.map((x) => h('option', { value: x[0] }, x[1]))); e.value = String(val == null ? '' : val); e.addEventListener('change', () => on(e.value)); return e; };
     const num = (val, min, max, on) => h('input', { type: 'number', min, max, value: val, disabled: dis, oninput: (e) => { const n = parseInt(e.target.value, 10); on(Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : min); } });
-    const ACTIONS = [['form', 'Form, then ticket'], ['channel', 'Ticket straight away'], ['dm', 'Ticket in DMs'], ['link', 'Open a link'], ['apply', 'Application form']].concat(rows.some((x) => x.action === 'apply_dm') ? [['apply_dm', 'Old: application (in DMs)']] : [], rows.some((x) => x.action === 'apply_web') ? [['apply_web', 'Old: application (website)']] : []);
+    const ACTIONS = [['form', 'Form, then ticket'], ['channel', 'Ticket straight away'], ['dm', 'Ticket in DMs'], ['link', 'Open a link'], ['apply', 'Application form'], ['giveaway', 'Giveaway prize claim']].concat(rows.some((x) => x.action === 'apply_dm') ? [['apply_dm', 'Old: application (in DMs)']] : [], rows.some((x) => x.action === 'apply_web') ? [['apply_web', 'Old: application (website)']] : []);
     const forms = () => (Array.isArray(original.application_forms) ? original.application_forms : []).filter((f) => f && f.id);
     function applyBox(r, paint) {
       if (!r.apply) r.apply = newApply();
@@ -248,10 +252,11 @@
             o.single ? null : field('What the button does', sel(ACTIONS, r.action, (v) => { r.action = v; if ((v === 'apply_dm' || v === 'apply_web') && !r.apply) r.apply = newApply(); paint(); push(); })),
             isForm ? field('Which application?', sel([['', forms().length ? 'Choose a form' : 'No forms yet - build one on the Applications page']].concat(forms().map((f) => [f.id, f.name + ' (' + (f.mode === 'web' ? 'website' : 'DMs') + ')'])), r.form_id || '', (v) => { r.form_id = v; push(); })) : null,
             r.action === 'link' ? field('Link', h('input', { type: 'url', maxlength: 300, value: r.url, disabled: dis, placeholder: 'https://', oninput: (e) => { r.url = e.target.value; push(); } })) : null,
-            (r.action !== 'link' && !isApply && !isForm) ? field('Category for the ticket', sel([['', 'Use the default category']].concat(cats.map((c) => [c.id, c.name])), r.category_id, (v) => { r.category_id = v; push(); })) : null,
-            (r.action !== 'link' && !isApply && !isForm) ? field('Staff role', sel([['', 'Use the default staff role']].concat(roles.map((x) => [x.id, x.name])), r.staff_role_id, (v) => { r.staff_role_id = v; push(); })) : null,
-            (r.action !== 'link' && !isApply && !isForm) ? field('Tickets per person', sel([['1', '1'], ['2', '2'], ['3', '3'], ['5', '5']], r.max_open, (v) => { r.max_open = parseInt(v, 10); push(); })) : null),
-          (r.action !== 'link' && !isApply && !isForm) ? field('Welcome message (optional, use {user} and {server})', h('textarea', { maxlength: 500, disabled: dis, rows: 2, oninput: (e) => { r.welcome = e.target.value; push(); } }, r.welcome)) : null,
+            (r.action !== 'link' && r.action !== 'giveaway' && !isApply && !isForm) ? field('Category for the ticket', sel([['', 'Use the default category']].concat(cats.map((c) => [c.id, c.name])), r.category_id, (v) => { r.category_id = v; push(); })) : null,
+            (r.action !== 'link' && r.action !== 'giveaway' && !isApply && !isForm) ? field('Staff role', sel([['', 'Use the default staff role']].concat(roles.map((x) => [x.id, x.name])), r.staff_role_id, (v) => { r.staff_role_id = v; push(); })) : null,
+            (r.action !== 'link' && r.action !== 'giveaway' && !isApply && !isForm) ? field('Tickets per person', sel([['1', '1'], ['2', '2'], ['3', '3'], ['5', '5']], r.max_open, (v) => { r.max_open = parseInt(v, 10); push(); })) : null),
+          (r.action !== 'link' && r.action !== 'giveaway' && !isApply && !isForm) ? field('Welcome message (optional, use {user} and {server})', h('textarea', { maxlength: 500, disabled: dis, rows: 2, oninput: (e) => { r.welcome = e.target.value; push(); } }, r.welcome)) : null,
+          r.action === 'giveaway' ? h('p', { class: 'muted small' }, 'When someone presses this, Rex looks for a giveaway they won, then opens a prize ticket with the giveaway shown in it. Uses your default ticket category and staff roles.') : null,
           isApply ? applyBox(r, paint) : null,
           (r.action === 'form' || r.action === 'dm') ? h('div', { class: 'tt-q' }, h('span', { class: 'muted small' }, 'Questions (up to 5)'),
             ...r.questions.map((q, qi) => h('div', { style: 'display:flex;gap:6px' },
@@ -354,9 +359,59 @@
       return h('div', { style: 'display:flex;gap:8px' }, el, sw);
     }
     if (spec.type === 'url' && spec.upload) return h('div', {}, el, uploadButton(spec, el, locked));
+    if (spec.multiline && !locked && window.RexEmojiPicker && typeof window.RexEmojiPicker.button === 'function') { try { return h('div', { class: 'emo-wrap' }, h('div', { class: 'emo-row' }, window.RexEmojiPicker.button(() => el)), el); } catch (e) { /* the picker is optional; the plain box below still works */ } }
     return el;
   }
+  /* One-shot AI setup chat for AI automod. The person describes what they want, the AI proposes settings (checked again by the Worker and the bot),
+     they land in the draft, and the chat closes: it can't be used again until "Run the setup again" is pressed. Keeps AI use small. */
+  function aiSetup(spec, locked) {
+    const KEY = spec.key, LIMIT = 6;
+    const box = h('div', { class: 'ai-setup' });
+    const hist = [];
+    function done(note, initial) {
+      if (!initial) set(KEY, true);
+      box.replaceChildren(h('div', { class: 'ai-done' }, h('strong', {}, 'Set up by AI. '), note || 'Check everything below, change what you like, then Save.'),
+        locked ? null : h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { hist.length = 0; set(KEY, false); paint(); } }, 'Run the setup again'));
+      if (!initial) show(current, true);
+    }
+    function paint() {
+      const log = h('div', { class: 'ai-log', 'aria-live': 'polite' });
+      const add = (who, text) => log.append(h('div', { class: 'ai-msg ' + who }, text));
+      if (!hist.length) add('rex', 'Tell me how you want it. For example: "Stop people selling Roblox stuff in #general and send them to #market. Be strict about swear dodging."');
+      hist.forEach((m) => add(m.role === 'user' ? 'you' : 'rex', m.text));
+      const input = h('textarea', { rows: 3, maxlength: 600, placeholder: 'Describe what you want...', 'aria-label': 'Describe your AI automod setup', disabled: locked ? true : null });
+      const status = h('div', { class: 'muted small', role: 'status' });
+      const turns = () => hist.filter((m) => m.role === 'user').length;
+      const send = h('button', { type: 'button', class: 'btn sm', disabled: locked ? true : null }, 'Send');
+      const skip = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => done('Fill in the settings by hand below.') }, 'Skip, I will edit by hand');
+      let busy = false;
+      async function go() {
+        const text = input.value.trim();
+        if (!text || busy) return;
+        busy = true; send.disabled = true; input.disabled = true; status.textContent = 'Thinking...';
+        hist.push({ role: 'user', text });
+        add('you', text); input.value = '';
+        try {
+          const r = await api('/api/ai/aimod-setup', { method: 'POST', body: { gid: guild.id, history: hist } });
+          if (!r.ok) { hist.pop(); status.textContent = r.message || 'The AI is not available right now.'; busy = false; send.disabled = false; input.disabled = false; if (r.reason === 'turns') done(r.message); return; }
+          hist.push({ role: 'assistant', text: r.say });
+          add('rex', r.say);
+          Object.keys(r.changes || {}).forEach((k) => set(k, r.changes[k]));
+          status.textContent = r.note || (r.debug ? 'Debug (tell Zayaan): ' + String(r.debug).slice(0, 160) : '');
+          if (r.done || turns() >= LIMIT) { done(r.done ? '' : 'That is as far as the chat goes. Edit anything below.'); return; }
+          status.textContent = (status.textContent ? status.textContent + ' ' : '') + (LIMIT - turns()) + ' message(s) left.';
+        } catch (e) { hist.pop(); status.textContent = (e && e.message) || 'Something went wrong. Try again.'; }
+        busy = false; send.disabled = false; input.disabled = false; input.focus();
+      }
+      send.addEventListener('click', go);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } });
+      box.replaceChildren(log, input, h('div', { class: 'ai-actions' }, send, skip), status);
+    }
+    if (draft[KEY]) done('Check everything below, change what you like, then Save.', true); else paint();
+    return box;
+  }
   function control(spec, locked) {
+    if (spec.key === 'ai_automod.setup_done') return aiSetup(spec, locked);
     switch (spec.type) {
       case 'toggle': return rocker(spec.key, locked);
       case 'text': case 'url': return textControl(spec, locked);
@@ -366,9 +421,9 @@
       case 'channel': {
         const kinds = spec.kinds && spec.kinds.length ? spec.kinds : ['text', 'announcement'];
         const glyph = { text: '#', announcement: '!', voice: '~', category: '>' };
-        return combo(spec, guild.channels.filter((c) => kinds.includes(c.type)).map((c) => ({ id: c.id, label: c.name, glyph: glyph[c.type], parent: c.parent })), locked, 'None (off)');
+        return combo(spec, guild.channels.filter((c) => kinds.includes(c.type)).map((c) => ({ id: c.id, label: c.name, glyph: glyph[c.type], parent: c.parent, usable: c.usable !== false })), locked, 'None (off)');
       }
-      case 'role': return combo(spec, guild.roles.filter((r) => !r.managed).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, label: r.name, dot: r.color ? r.color.toString(16).padStart(6, '0') : '' })), locked, 'None');
+      case 'role': return combo(spec, guild.roles.filter((r) => !r.managed).sort((a, b) => b.position - a.position).map((r) => ({ id: r.id, label: r.name, dot: r.color ? r.color.toString(16).padStart(6, '0') : '', usable: r.usable !== false })), locked, 'None');
       case 'user': { const el = h('input', { id: 'f-' + spec.key, type: 'text', inputmode: 'numeric', placeholder: 'Discord user ID', maxlength: 25, disabled: locked ? true : null, oninput: (e) => set(spec.key, e.target.value.trim()) }); el.value = draft[spec.key] ? String(draft[spec.key]) : ''; return el; }
       case 'tags': return tagControl(spec, locked);
       case 'tickettypes': return ticketTypes(spec, locked);
@@ -388,7 +443,7 @@
     const paint = () => {
       chips.replaceChildren(...chosen().map((id) => { const c = guild.channels.find((x) => x.id === id); return h('button', { type: 'button', class: 'chip', disabled: locked ? true : null, onclick: () => { set(spec.key, chosen().filter((x) => x !== id)); paint(); } }, '#' + (c ? c.name : 'unknown'), h('span', { class: 'n' }, 'x')); }));
       if (!chosen().length) chips.append(h('span', { class: 'muted small' }, 'None chosen'));
-      pick.replaceChildren(h('option', { value: '' }, 'Add a channel...'), ...guild.channels.filter((c) => (c.type === 'text' || c.type === 'announcement') && !chosen().includes(c.id)).map((c) => h('option', { value: c.id }, '#' + c.name)));
+      pick.replaceChildren(h('option', { value: '' }, 'Add a channel...'), ...guild.channels.filter((c) => (c.type === 'text' || c.type === 'announcement') && !chosen().includes(c.id)).map((c) => h('option', { value: c.id, disabled: c.usable === false ? true : null }, '#' + c.name + (c.usable === false ? ' (no access)' : ''))));
     };
     paint(); return h('div', { class: 'stack' }, pick, chips);
   }
@@ -426,7 +481,7 @@
   }
   function settingRow(spec, sectionLock) {
     const reason = sectionLock || lockReason(spec), locked = !!reason;
-    const wide = spec.type === 'tickettypes' || spec.type === 'ticketpanels' || spec.type === 'applyforms' || spec.type === 'card' || spec.type === 'channels' || spec.type === 'levelroles' || spec.type === 'roles' || (spec.type === 'text' && spec.multiline);
+    const wide = spec.type === 'tickettypes' || spec.type === 'ticketpanels' || spec.type === 'applyforms' || spec.type === 'card' || spec.type === 'channels' || spec.type === 'levelroles' || spec.type === 'roles' || (spec.type === 'text' && spec.multiline) || spec.key === 'ai_automod.setup_done';
     return h('div', { class: 'set-row' + (locked ? ' locked' : '') + (wide ? ' wide' : '') },
       h('div', {}, h('label', { class: 'name', for: 'f-' + spec.key }, nameLine(spec, sectionLock)), h('div', { class: 'desc' }, spec.description),
         hintFor(spec) ? h('div', { class: 'hint' }, hintFor(spec)) : null,
@@ -443,6 +498,8 @@
 
   /* ---------------------------------------------------------------- sections */
   const SURF = ['well', 'frame', 'slab'];
+  /* one broken setting must never blank the whole section: it shows a small notice and the rest still loads */
+  const safeRow = (s, fn) => { try { return fn(); } catch (e) { console.error('Setting failed to draw:', s.key, e); return h('div', { class: 'hint bad', role: 'alert' }, '"' + (s.label || s.key) + '" could not load. Reload the page, and tell us if it keeps happening.'); } };
   function settingsSection(sec) {
     const secLock = !tierOn(sec.tier) ? 'tier' : (sec.perm === 'admin' && !canAdmin ? 'perm' : null);
     const box = h('div', {});
@@ -454,21 +511,28 @@
       return box;
     }
     const groups = [];
-    sec.settings.forEach((s) => {
+    const shown = sec.settings.filter((s) => tierOn(s.tier));
+    const hiddenN = sec.settings.length - shown.length;
+    shown.forEach((s) => {
       const name = s.group || '';
       let g = groups.find((x) => x.name === name);
       if (!g) { g = { name, items: [] }; groups.push(g); }
       g.items.push(s);
     });
     groups.forEach((g, gi) => {
-      const toggles = g.items.filter((s) => s.type === 'toggle'), rest = g.items.filter((s) => s.type !== 'toggle');
+      const isSw = (s) => s.type === 'toggle' && s.key !== 'ai_automod.setup_done';
+      const toggles = g.items.filter(isSw), rest = g.items.filter((s) => !isSw(s));
       const surface = g.name ? SURF[gi % SURF.length] : '';
       const node = h('div', { class: 'group ' + surface }, g.name ? h('h3', {}, g.name) : null);
-      if (toggles.length) node.append(h('div', { class: 'switch-grid' }, toggles.map((s) => switchCard(s, secLock))));
-      if (rest.length) node.append(h('div', { style: toggles.length ? 'margin-top:12px' : '' }, rest.map((s) => settingRow(s, secLock))));
+      const setupRow = rest.find((s) => s.key === 'ai_automod.setup_done');
+      if (setupRow) { node.append(safeRow(setupRow, () => settingRow(setupRow, secLock))); rest.splice(rest.indexOf(setupRow), 1); }
+      if (toggles.length) node.append(h('div', { class: 'switch-grid' }, toggles.map((s) => safeRow(s, () => switchCard(s, secLock)))));
+      if (rest.length) node.append(h('div', { style: toggles.length ? 'margin-top:12px' : '' }, rest.map((s) => safeRow(s, () => settingRow(s, secLock)))));
       box.append(node);
     });
     if (!secLock && (sec.id === 'tickets' || sec.id === 'verification')) box.append(panelCard(sec.id === 'tickets' ? 'ticket' : 'verify'));
+    if (!secLock && sec.settings.some((x) => x.key === 'application_forms')) box.append(panelCard('apply'));
+    if (hiddenN > 0 && !ownerOverride) box.append(h('p', { class: 'muted small more-plans' }, hiddenN + ' more option' + (hiddenN === 1 ? '' : 's') + ' in this section come with a higher plan. ', h('a', { href: '/premium' }, 'See plans')));
     if (!secLock && sec.id === 'protection') box.append(lockdownCard());
     return box;
   }
@@ -487,14 +551,17 @@
       h('div', { class: 'stack' }, why, h('div', { style: 'display:flex;gap:10px;flex-wrap:wrap' }, h('button', { type: 'button', class: 'btn danger', onclick: () => go('lockdown') }, 'Lock down'), h('button', { type: 'button', class: 'btn ghost', onclick: () => go('unlock') }, 'Lift lockdown')), out));
   }
   function panelCard(kind) {
-    const label = kind === 'ticket' ? 'ticket panel' : 'verification panel';
+    const label = kind === 'ticket' ? 'ticket panel' : kind === 'apply' ? 'application' : 'verification panel';
     const chans = guild.channels.filter((c) => c.type === 'text' || c.type === 'announcement');
     const sel = h('select', {}, h('option', { value: '' }, 'Choose a channel'), chans.map((c) => h('option', { value: c.id }, '#' + c.name)));
     const extra = kind === 'ticket' ? (original.ticket_panels || []).filter((p) => p.id) : [];
-    const which = extra.length ? h('select', { 'aria-label': 'Which panel' }, h('option', { value: '' }, 'Main panel'), extra.map((p) => h('option', { value: p.id }, p.name || p.title || p.id))) : null;
+    const forms = kind === 'apply' ? (original.application_forms || []).filter((f) => f.id) : [];
+    const which = kind === 'apply' ? h('select', { 'aria-label': 'Which application' }, h('option', { value: '' }, forms.length ? 'Choose an application' : 'Save an application form first'), forms.map((f) => h('option', { value: f.id }, f.what || f.name || f.id)))
+      : extra.length ? h('select', { 'aria-label': 'Which panel' }, h('option', { value: '' }, 'Main panel'), extra.map((p) => h('option', { value: p.id }, p.name || p.title || p.id))) : null;
     const out = h('div', { class: 'hint', role: 'status' });
     const btn = h('button', { type: 'button', class: 'btn', onclick: async () => {
       if (!sel.value) { out.textContent = 'Pick a channel first.'; return; }
+      if (kind === 'apply' && !which.value) { out.textContent = 'Pick which application to post.'; return; }
       if (dirtyKeys().length) { out.textContent = 'Save your changes first, so the panel uses them.'; return; }
       btn.disabled = true; out.textContent = 'Asking Rex...';
       try {
@@ -586,10 +653,12 @@
   /* ---------------------------------------------------------------- shell */
   const SECTION_ICON = { wave: 'wave', scroll: 'scroll', ticket: 'ticket', star: 'star', dice: 'dice', check: 'check', shield: 'shield', badge: 'badge', chart: 'chart', bolt: 'bolt', crown: 'crown', paint: 'paint' };
   const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }];
-  const allIds = () => schema.sections.map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
+  const allIds = () => secs().map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
   let current = (location.hash || '').slice(1);
-  if (!allIds().includes(current)) current = schema.sections[0].id;
+  if (!allIds().includes(current)) current = secs()[0].id;
 
+  const STUDIO = document.body.classList.contains('page-studio');
+  const SKIND = new URLSearchParams(location.search).get('kind') === 'events' ? 'events' : 'commands';
   const FOCUS = new URLSearchParams(location.search).get('focus');
   if (FOCUS) document.body.classList.add('focus-mode');
   const head = h('div', { class: 'srv-head' });
@@ -609,10 +678,10 @@
   }
   function builderLauncher(sec) {
     const locked = sec.tier !== 'free' && !tierOn(sec.tier);
-    return h('div', { class: 'well launch' }, h('h3', {}, sec.id === 'commands' ? 'The command builder' : 'The event builder'),
-      h('p', { class: 'muted' }, 'The builder needs room, so it opens on its own page. Everything you build is saved to this server.'),
+    return h('div', { class: 'well launch' }, h('h3', {}, sec.id === 'commands' ? 'Command Studio' : 'Event Studio'),
+      h('p', { class: 'muted' }, 'The Studio is a big canvas with room to move blocks anywhere, zoom, and use lots more blocks. Everything you build is saved to this server.'),
       locked ? h('p', { class: 'muted small' }, 'Needs ' + TIER_LABEL[sec.tier] + ' on this server.') : null,
-      h('a', { class: 'btn', href: '/server?id=' + encodeURIComponent(gid) + '&focus=' + sec.id + '#' + sec.id }, 'Open the builder'));
+      h('a', { class: 'btn', href: '/studio?id=' + encodeURIComponent(gid) + '&kind=' + sec.id }, 'Open the Studio'));
   }
   const GROUPS = [
     ['Welcome & logs', ['welcome', 'logs']],
@@ -626,10 +695,10 @@
   function drawSide() {
     const link = (id, name, ic, extra) => h('a', { href: '#' + id, class: current === id ? 'active' : '', onclick: (e) => { e.preventDefault(); go(id); } }, icon(ic || 'star'), name, extra || null);
     const mk = (s) => link(s.id, s.name, SECTION_ICON[s.icon], s.tier !== 'free' && !tierOn(s.tier) ? h('span', { class: 'badge tier-' + s.tier + ' tag' }, TIER_LABEL[s.tier]) : null);
-    const byId = Object.fromEntries(schema.sections.map((x) => [x.id, x]));
+    const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
     const placed = new Set();
     const groups = GROUPS.map(([name, ids]) => ({ name, items: ids.filter((i) => byId[i]).map((i) => { placed.add(i); return mk(byId[i]); }), ids: ids.filter((i) => byId[i]) })).filter((g) => g.items.length);
-    const rest = schema.sections.filter((x) => !placed.has(x.id));
+    const rest = secs().filter((x) => !placed.has(x.id));
     if (rest.length) groups.push({ name: 'More', items: rest.map(mk), ids: rest.map((x) => x.id) });
     const acct = [link('premium', 'Premium', 'premium'), link('transcripts', 'Transcripts', 'scroll')].concat(ownerMode ? [h('div', { class: 'gold' }, link('owner', 'Owner', 'key'))] : []);
     groups.push({ name: 'Account', items: acct, ids: ['premium', 'transcripts', 'owner'] });
@@ -643,8 +712,17 @@
   }
   function go(id) { current = id; history.replaceState(null, '', '#' + id); drawSide(); show(id); window.scrollTo(0, 0); }
 
+  let studioBuilt = false;
   async function show(id, quiet) {
-    const sec = schema.sections.find((s) => s.id === id);
+    if (STUDIO) {
+      const sec0 = schema.sections.find((s) => s.id === SKIND);
+      if (!sec0 || !sec0.settings[0] || sec0.settings[0].type !== 'builder') { main.replaceChildren(h('p', { class: 'muted' }, 'This builder is not available on this server yet.')); return; }
+      if (!tierOn(sec0.tier)) { main.replaceChildren(h('div', { class: 'tier-lock' }, h('span', {}, 'The Studio needs ' + TIER_LABEL[sec0.tier] + ' on this server.'), h('a', { href: '/premium#' + sec0.tier }, 'See what is included'))); return; }
+      if (!studioBuilt) { studioBuilt = true; main.replaceChildren(h('div', { class: 'err-text studio-err', id: 'studio-err', role: 'alert' }), rexBuilder.mount({ spec: sec0.settings[0], draft, set, guild, errors, studio: true, locked: !!lockReason(sec0.settings[0]), unlimited: tierOn('ultra') || tierOn('priority') })); }
+      const er = document.getElementById('studio-err'); if (er) er.textContent = errors[SKIND] || '';
+      refreshBar(); return;
+    }
+    const sec = secs().find((s) => s.id === id);
     const pse = pseudo.find((p) => p.id === id);
     const name = sec ? sec.name : pse ? pse.name : 'Owner';
     const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : 'Rex owner controls for this server.';
@@ -654,7 +732,7 @@
     main.replaceChildren(...frame, h('div', { id: 'sec-body' }));
     const body = document.getElementById('sec-body');
     if (sec && (id === 'commands' || id === 'events') && !FOCUS) body.append(builderLauncher(sec));
-    else if (sec) body.append(settingsSection(sec));
+    else if (sec) { try { body.append(settingsSection(sec)); } catch (e) { console.error(e); body.append(h('div', { class: 'tier-lock' }, 'This section could not load (' + (e && e.message || 'error') + '). Reload the page to try again.')); } }
     else if (id === 'premium') body.append(premiumSection());
     else if (id === 'transcripts') body.append(await transcriptsSection());
     else if (id === 'owner' && ownerMode) body.append(ownerSection());
@@ -726,6 +804,28 @@
     savebar.querySelector('#savecount').textContent = n + (n === 1 ? ' unsaved change' : ' unsaved changes');
     savebar.classList.toggle('show', n > 0);
   }
+  /* What the person saved is kept until Rex's snapshot catches up, and a rejected save puts their work back (never wipes it). */
+  const sent = {};
+  function adopt(server, inFlight) {
+    Object.keys(server).forEach((k) => {
+      if (inFlight.has(k)) return;
+      const s0 = sent[k];
+      if (s0) {
+        if (!eq(server[k], s0.before) || Date.now() - s0.t > 120000) delete sent[k];
+        else return;      // the snapshot still shows the old value: don't let it overwrite what was just saved
+      }
+      if (eq(draft[k], original[k])) draft[k] = server[k];
+      original[k] = server[k];
+      try { window.dispatchEvent(new CustomEvent('rex-sync', { detail: { key: k } })); } catch (e) { /* ignore */ }
+    });
+  }
+  function restoreRejected(res) {
+    const errs = (res && res.errors) || {};
+    Object.keys(errs).forEach((k) => {
+      const s0 = sent[k]; if (!s0) return;
+      draft[k] = s0.val; original[k] = s0.before; errors[k] = String(errs[k]); delete sent[k];
+    });
+  }
   let polling = null;
   async function refresh() {
     try {
@@ -734,7 +834,7 @@
       pending = d.pending || []; results = d.results || results;
       const server = d.values || {};
       const inFlight = new Set(pending.flatMap((p) => p.keys || []));
-      Object.keys(server).forEach((k) => { if (inFlight.has(k)) return; if (eq(draft[k], original[k])) draft[k] = server[k]; original[k] = server[k]; });
+      adopt(server, inFlight);
       drawHead(); show(current, true);
     } catch (e) { /* next tick */ }
   }
@@ -745,7 +845,8 @@
       pending = d.pending || []; results = d.results || results;
       const server = d.values || {};
       const inFlight = new Set(pending.flatMap((p) => p.keys || []));
-      Object.keys(server).forEach((k) => { if (inFlight.has(k)) return; if (eq(draft[k], original[k])) draft[k] = server[k]; original[k] = server[k]; });
+      if (had && !pending.length) restoreRejected(results[0]);
+      adopt(server, inFlight);
       if (had && !pending.length) {
         const first = results[0];
         if (first && Object.keys(first.errors || {}).length) toast('Rex rejected part of that change. Open the activity log.', 'bad'); else { toast('Rex applied your changes.', 'good'); flashBar('Saved and applied', 'done', 2600); }
@@ -771,7 +872,7 @@
       const res = await api('/api/guilds/' + encodeURIComponent(gid) + '/settings', { method: 'PUT', body: { changes, silent: ownerMode && hideLog } });
       if (res.queued) {
         pending = pending.concat([{ id: res.id, keys: res.keys }]);
-        Object.keys(changes).forEach((k) => { original[k] = changes[k]; });
+        Object.keys(changes).forEach((k) => { sent[k] = { val: JSON.parse(JSON.stringify(changes[k])), before: JSON.parse(JSON.stringify(original[k] === undefined ? null : original[k])), t: Date.now() }; original[k] = changes[k]; });
         flashBar('Sent to Rex. Applying...', 'saving'); startPolling();
       }
       show(current, true); drawConsole();
@@ -797,7 +898,10 @@
   let wasNarrow = innerWidth <= 960; window.addEventListener('resize', () => { const n = innerWidth <= 960; if (n !== wasNarrow) { wasNarrow = n; drawSide(); } });
   window.addEventListener('hashchange', () => { const id = (location.hash || '').slice(1); if (allIds().includes(id) && id !== current) { current = id; drawSide(); show(id); } });
 
+  const studioBar = STUDIO ? h('div', { class: 'studio-top' }, h('a', { class: 'btn ghost sm', href: '/server?id=' + encodeURIComponent(gid) + '#' + SKIND }, '< ' + guild.name),
+    h('h1', {}, 'Studio'), h('div', { class: 'seg', role: 'tablist' }, [['commands', 'Commands'], ['events', 'Events']].map(([k, l]) => h('a', { class: 'btn sm' + (k === SKIND ? '' : ' ghost'), href: '/studio?id=' + encodeURIComponent(gid) + '&kind=' + k }, l)))) : null;
   const backBar = FOCUS ? h('div', { class: 'wrap focus-bar' }, h('a', { class: 'btn ghost sm', href: '/server?id=' + encodeURIComponent(gid) + '#' + FOCUS }, '< Back to ' + guild.name), h('b', {}, FOCUS === 'commands' ? 'Custom commands' : 'Events')) : null;
+  if (STUDIO) { current = SKIND; app.replaceChildren(h('div', { class: 'srv-spacer' }), h('div', { class: 'studio-wrap' }, studioBar, main)); document.body.append(savebar); show(SKIND); if (pending.length) startPolling(); return; }
   app.replaceChildren(FOCUS ? h('div', { class: 'srv-spacer' }) : h('div', { class: 'srv-spacer' }), backBar, h('div', { class: 'srv-layout' }, side, main));
   document.body.append(head, savebar);
   drawHead(); drawSide(); show(current);

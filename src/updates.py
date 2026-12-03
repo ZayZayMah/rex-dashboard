@@ -64,7 +64,7 @@ def _age_days(date):
 
 # --------------------------------------------------------------------------------------------- data
 def _blank():
-    return {"features": [], "fixes": [], "seen": [], "intro": "", "site_build": "", "bot_build": "", "detached": {}, "hashes": {}, "origin": "", "synced": 0, "log": []}
+    return {"features": [], "fixes": [], "seen": [], "intro": "", "site_build": "", "bot_build": "", "detached": {}, "deleted": {}, "owner_notes": [], "hashes": {}, "origin": "", "synced": 0, "log": []}
 
 
 async def load(w):
@@ -85,6 +85,34 @@ def _clean_feature(e, source="site"):
     return out if out["id"] and out["title"] else None
 
 
+def _owner_note(d, e):
+    """Changes that only matter to the owners (owner tools, inbox, ...) are kept apart from the public feed."""
+    its = [_s(x, 300) for x in ((e.get("items") if e.get("audience") == "owner" else None) or e.get("owner_items") or []) if _s(x, 300)]
+    eid = _s(e.get("id"), 60)
+    if not its or not eid:
+        return
+    notes = [n for n in d.setdefault("owner_notes", []) if n.get("id") != eid]
+    notes.append({"id": eid, "date": _s(e.get("date"), 10) or _today(), "title": _s(e.get("title"), 90), "items": its[:12]})
+    d["owner_notes"] = sorted(notes, key=lambda n: (n["date"], n["id"]), reverse=True)[:30]
+
+
+def _scrub(d, site_entries):
+    """Entries that were already published before they were marked owner-only (or had owner lines removed) are cleaned up here."""
+    by = {_s(e.get("id"), 60): e for e in site_entries or [] if isinstance(e, dict)}
+    out = []
+    for f in d["features"]:
+        e = by.get(f["id"])
+        if e is not None:
+            _owner_note(d, e)
+            if e.get("audience") == "owner":
+                continue
+            pub = [_s(x, 300) for x in (e.get("items") or []) if _s(x, 300)][:12]
+            if pub and pub != f["items"]:
+                f = dict(f, items=pub, summary=_s(e.get("summary"), 220) or _brief(pub))
+        out.append(f)
+    d["features"] = out
+
+
 def _merge(d, entries, source):
     """Add entries we haven't seen. Returns how many were added."""
     added = 0
@@ -97,6 +125,9 @@ def _merge(d, entries, source):
             continue
         seen.add(eid)
         d["seen"].append(eid)
+        _owner_note(d, e)
+        if e.get("audience") == "owner":
+            continue                       # owner-only changes are never shown on the public updates page or in emails
         kind = e.get("kind")
         fixes = [_s(x, 240) for x in (e.get("fixes") or []) if _s(x, 240)]
         if kind in ("minor", "fix"):
@@ -536,16 +567,75 @@ async def _write_email(w, kind, name, subject, design, d):
     await w.store.put("email:tpls", idx)
 
 
+def _pkey(kind, name):
+    return {"features": "page_features", "fixes": "page_fixes"}.get(kind) or "topic:" + name
+
+
+def _live_topics(d):
+    """Topics of features that still have a page; a deleted page is brought back only by a newer update on that topic."""
+    gone = d.get("deleted") or {}
+    out = {}
+    for f in d["features"]:
+        t = f.get("topic")
+        if t:
+            out.setdefault(t, set()).add(f["id"])
+    for t in list(out):
+        rec = gone.get("topic:" + t)
+        if rec is not None and not (out[t] - set(rec)):
+            del out[t]
+        elif rec is not None:
+            gone.pop("topic:" + t, None)
+    return out
+
+
+def _relink(obj, origin, name, to):
+    """Point every link to /pages/<name> somewhere else (inside a page or email design)."""
+    raw = json.dumps(obj)
+    new = raw
+    for u in {"/pages/" + name, (origin or "").rstrip("/") + "/pages/" + name, "{site_url}/pages/" + name}:
+        if u.startswith("/") or u.startswith("http") or u.startswith("{"):
+            new = new.replace("(" + u + ")", "(" + to + ")").replace('"' + u + '"', '"' + to + '"')
+    return json.loads(new) if new != raw else None
+
+
+async def remove_page(w, d, name, kind, origin):
+    """Delete a premade update page. Links to it in other pages become / and in emails {site_url}. It stays gone until a newer update arrives."""
+    key = _pkey(kind, name)
+    d.setdefault("deleted", {})[key] = sorted(f["id"] for f in d["features"] if f.get("topic") == name) if kind == "topic" else []
+    d["hashes"].pop(key, None)
+    await w.store.delete("page:" + name)
+    idx = [r for r in (await w.store.get("pages:idx") or []) if r["name"] != name]
+    await w.store.put("pages:idx", idx)
+    for r in idx:
+        p = await w.store.get("page:" + r["name"])
+        if p:
+            nd = _relink(p.get("design"), origin, name, "/")
+            if nd is not None:
+                p["design"] = nd
+                await w.store.put("page:" + r["name"], p)
+    for row in await w.store.get("email:tpls") or []:
+        t = await w.store.get("email:tpl:" + row["id"])
+        if t and not (t.get("premade") and not t.get("detached")):
+            nd = _relink(t.get("design"), origin, name, "{site_url}")
+            if nd is not None:
+                t["design"] = nd
+                await w.store.put("email:tpl:" + row["id"], t)
+    await w.store.put(KEY, d)
+
+
 async def regen(w, d, force=False):
     """Rebuild every premade page/email that still follows the updates (not hand-edited ones)."""
     origin = d.get("origin") or ""
+    live = _live_topics(d)
+    real = d
+    d = dict(d, features=[f if (not f.get("topic") or f["topic"] in live) else dict(f, topic="") for f in d["features"]])
     det, hashes = d["detached"], d["hashes"]
     jobs = [("page_features", "page", lambda: build_page(d, "features", origin)),
             ("page_fixes", "page", lambda: build_page(d, "fixes", origin)),
             ("email_features", "email", lambda: build_email(d, "features", origin)),
             ("email_fixes", "email", lambda: build_email(d, "fixes", origin))]
     for key, kind, fn in jobs:
-        if det.get(key):
+        if det.get(key) or (key in (real.get("deleted") or {})):
             continue
         design = fn()
         h = _hash(design)
@@ -560,7 +650,13 @@ async def regen(w, d, force=False):
         else:
             await _write_email(w, "fixes", "Premade · Bug fixes", "Recent fixes in Rex", design, d)
         hashes[key] = h
-    for topic in sorted({f["topic"] for f in d["features"] if f.get("topic")}):
+    # a premade topic page goes away by itself once its update has aged off the website
+    idx0 = await w.store.get("pages:idx") or []
+    for r in idx0:
+        if r.get("premade") == "topic" and not r.get("detached") and r["name"] not in live:
+            await remove_page(w, real, r["name"], "topic", origin)
+            real["deleted"].pop("topic:" + r["name"], None)
+    for topic in sorted(live):
         key = "topic:" + topic
         if det.get(key) or topic in (PAGE_FEATURES, PAGE_FIXES):
             continue
@@ -590,21 +686,22 @@ async def sync(w, url, force=False, bot_entries=None):
     origin = w.public_origin(url)
     d["origin"] = origin
     changed = False
+    before0 = _hash([d["features"], d["fixes"], d.get("owner_notes")])
     if bot_entries:
         changed |= bool(_merge(d, bot_entries, "bot"))
     site = await _site_changelog(w, origin)
     if isinstance(site, dict):
         added = _merge(d, site.get("entries"), "site")
         changed |= bool(added)
+        _scrub(d, site.get("entries"))
         b = _s(site.get("build"), 20)
         if b and d["site_build"] != b:
             if d["site_build"] and not added:
                 added = _merge(d, [{"id": "auto-site-" + b, "date": _today(), "kind": "minor", "items": ["Small fixes and improvements to the Rex website."]}], "site")
             d["site_build"] = b
             changed = True
-    before = _hash([d["features"], d["fixes"]])
     _prune(d)
-    changed |= before != _hash([d["features"], d["fixes"]])
+    changed |= before0 != _hash([d["features"], d["fixes"], d.get("owner_notes")])
     _LAST["t"] = now
     if changed or force or now - d.get("synced", 0) > 6 * 3600:
         # KV writes are limited (about 1000 a day on the free plan), so only write when something changed.
@@ -618,7 +715,9 @@ async def sync(w, url, force=False, bot_entries=None):
 
 
 def public_view(d):
-    return {"features": d["features"], "fixes": d["fixes"], "intro": d.get("intro", ""), "keep_days": KEEP_DAYS, "synced": int(d.get("synced", 0))}
+    live = _live_topics(d)
+    feats = [f if (not f.get("topic") or f["topic"] in live) else dict(f, topic="") for f in d["features"]]
+    return {"features": feats, "fixes": d["fixes"], "intro": d.get("intro", ""), "keep_days": KEEP_DAYS, "synced": int(d.get("synced", 0))}
 
 
 # --------------------------------------------------------------------------------------------- routes
@@ -648,7 +747,7 @@ async def owner_route(w, request, url, path, method, session):
     tail = path.split("/")[4:]  # /api/owner/updates/...
     if tail == [] and method == "GET":
         d = await sync(w, url, force=True)
-        return jr(dict(public_view(d), detached=_premade_state(d), pages=[PAGE_FEATURES, PAGE_FIXES], emails=EMAIL_IDS))
+        return jr(dict(public_view(d), detached=_premade_state(d), pages=[PAGE_FEATURES, PAGE_FIXES], emails=EMAIL_IDS, owner_notes=d.get("owner_notes", [])))
     w.check_mutation(request, url, session)
     if tail == [] and method == "PUT":
         body = await w.read_json(request, 200 * 1024)

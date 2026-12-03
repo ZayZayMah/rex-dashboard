@@ -21,6 +21,7 @@ import base64
 import hashlib
 import hmac
 import json
+import html as _html
 import re
 import secrets
 import time
@@ -33,6 +34,9 @@ from workers import Response, WorkerEntrypoint
 
 import features
 import apply
+import roblox
+import advent
+from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
     clean_str,
@@ -195,13 +199,38 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
-class Store:
-    """Tiny JSON wrapper around the REX_KV namespace."""
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
-    def __init__(self, kv):
+
+class Store:
+    """Tiny JSON wrapper. Normal keys live in Workers KV. "Hot" keys (the website<->bot queue, results, live server snapshots) live in the
+    Hub Durable Object when it is bound, because KV can take up to a minute to show a fresh write in another city. If the Hub is missing or
+    errors, everything quietly falls back to KV, so nothing breaks."""
+
+    def __init__(self, kv, hub=None):
         self.kv = kv
+        self.hub = hub
+        self.hub_error = ""
+
+    def _hot(self, key):
+        return self.hub is not None and key.startswith(HOT_PREFIXES)
+
+    async def hub_call(self, msg, timeout_ms=None):
+        stub = self.hub.get(self.hub.idFromName("hub"))
+        init = to_js({"method": "POST", "body": json.dumps(msg, separators=(",", ":"))}, dict_converter=Object.fromEntries)
+        resp = await stub.fetch("https://hub/op", init)
+        out = json.loads(await resp.text())
+        self.hub_error = ""
+        return out
 
     async def get(self, key):
+        if self._hot(key):
+            try:
+                out = await self.hub_call({"op": "get", "key": key})
+                if out.get("found"):
+                    return out.get("value")
+            except Exception as err:
+                self.hub_error = type(err).__name__ + ": " + str(err)[:160]   # fall through to KV
         raw = await self.kv.get(key)
         if raw is None:
             return None
@@ -211,6 +240,12 @@ class Store:
             return None
 
     async def put(self, key, value, ttl=None):
+        if self._hot(key):
+            try:
+                await self.hub_call({"op": "put", "key": key, "value": value, "ttl": ttl})
+                return
+            except Exception as err:
+                self.hub_error = type(err).__name__ + ": " + str(err)[:160]   # fall back to KV so the change is never lost
         payload = json.dumps(value, separators=(",", ":"))
         if ttl:
             options = to_js({"expirationTtl": max(60, int(ttl))}, dict_converter=Object.fromEntries)
@@ -218,8 +253,38 @@ class Store:
         else:
             await self.kv.put(key, payload)
 
+    async def put_nx(self, key, value, ttl=None):
+        """Create a key only if it does not exist yet. Atomic when the Hub is there; the claim code refuses to run without it."""
+        if not self._hot(key):
+            return False
+        out = await self.hub_call({"op": "putnx", "key": key, "value": value, "ttl": ttl})
+        return bool(out.get("created"))
+
     async def delete(self, key):
+        if self._hot(key):
+            try:
+                await self.hub_call({"op": "delete", "key": key})
+            except Exception:
+                pass
         await self.kv.delete(key)
+
+    async def wait_change(self, since, seconds):
+        """Hold the request open until the queue changes (or the time is up). Returns the newest version number."""
+        if self.hub is None:
+            return 0
+        try:
+            out = await self.hub_call({"op": "wait", "since": since, "timeout": seconds})
+            return int(out.get("ver") or 0)
+        except Exception:
+            return 0
+
+    async def version(self):
+        if self.hub is None:
+            return 0
+        try:
+            return int((await self.hub_call({"op": "get", "key": "_"})).get("ver") or 0)
+        except Exception:
+            return 0
 
 
 def highest_tier(tiers):
@@ -284,7 +349,7 @@ def sanitize_guild(raw):
     if isinstance(raw.get("values"), dict):
         for key, value in list(raw["values"].items())[:200]:
             if isinstance(key, str) and len(key) <= 80:
-                values[key] = value if key in ("premium_ticket_panels", "ticket_panels", "application_forms") and isinstance(value, list) and len(json.dumps(value)) < 200000 else sanitize_value(value)
+                values[key] = value if (key in ("premium_ticket_panels", "ticket_panels", "application_forms", "builder_commands", "builder_events", "level_roles") or (isinstance(value, list) and value and all(isinstance(x, dict) for x in value[:5]))) and isinstance(value, list) and len(json.dumps(value)) < 400000 else sanitize_value(value)
     return {
         "id": gid,
         "name": clean_str(raw.get("name"), 100) or "Unknown server",
@@ -293,6 +358,8 @@ def sanitize_guild(raw):
         "owner_id": raw.get("owner_id") if isinstance(raw.get("owner_id"), str) and SNOWFLAKE.match(raw.get("owner_id")) else "",
         "owner_name": clean_str(raw.get("owner_name"), 60),
         "created": clean_epoch(raw.get("created")),
+        "joined": clean_epoch(raw.get("joined")),
+        "fresh": bool(raw.get("fresh")),
         "blacklisted": bool(raw.get("blacklisted")),
         "tiers": sanitize_tiers(raw.get("tiers")),
         "channels": channels,
@@ -399,7 +466,7 @@ class Default(WorkerEntrypoint):
         kv = getattr(self.env, "REX_KV", None)
         if kv is None:
             raise HttpError(503, "storage_missing", "The REX_KV storage binding is missing.")
-        return Store(kv)
+        return Store(kv, getattr(self.env, "HUB", None))
 
     def public_origin(self, url):
         configured = self.cfg("PUBLIC_URL")
@@ -506,6 +573,20 @@ class Default(WorkerEntrypoint):
             return await self.auth_callback(request, url)
         if path.startswith("/api/"):
             await self.get_site()
+        if path == "/api/hubcheck" and method == "GET":
+            st = self.store
+            t0 = time.time()
+            out = {"bound": st.hub is not None, "ok": False, "ms": None, "error": ""}
+            if st.hub is not None:
+                try:
+                    r = await st.hub_call({"op": "get", "key": "_"})
+                    out["ok"] = "ver" in r
+                    out["ms"] = int((time.time() - t0) * 1000)
+                except Exception as err:
+                    out["error"] = type(err).__name__ + ": " + str(err)[:200]
+            else:
+                out["error"] = "The HUB Durable Object binding is missing, so the site is using slow KV. Check wrangler.jsonc was deployed."
+            return json_response(out)
         if path == "/api/site" and method == "GET":
             return await self.api_site()
         if path == "/api/live" and method == "GET":
@@ -549,10 +630,14 @@ class Default(WorkerEntrypoint):
         if path == "/api/updates" and method == "GET":
             import updates
             return await updates.public_route(self, request, url, path, method)
+        if path == "/api/welcome" and method == "GET":
+            return json_response({"content": await self.store.get("welcome")})
         if path.startswith("/api/pages/") and method == "GET":
             return await features.pages_public(self, request, path, await self.get_session(request))
         if path.startswith("/api/img/") and method == "GET":
             return await self.api_img_get(path)
+        if path.startswith("/api/rbx/"):
+            return await roblox.game_route(self, request, url, path, method)
         if path.startswith("/api/bot/"):
             return await self.route_bot(request, path, method)
         if path.startswith("/api/"):
@@ -570,6 +655,18 @@ class Default(WorkerEntrypoint):
 
     # ---- Discord login
     async def auth_login(self, url):
+        try:
+            return await self._auth_login(url)
+        except HttpError:
+            raise
+        except Exception as err:
+            print("login start failed:", type(err).__name__, str(err)[:300])
+            return html_response(
+                "<body style='font:16px system-ui;background:#04070f;color:#e8f7ff;padding:40px;max-width:640px;margin:auto'>"
+                "<h1>Login could not start</h1>"
+                f"<p>Tell the developer: <code>step=login_start error={type(err).__name__}: {_html.escape(str(err)[:160])}</code></p></body>", status=500)
+
+    async def _auth_login(self, url):
         missing = self.missing_config("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET")
         if missing:
             items = "".join(f"<li><code>{name}</code></li>" for name in missing)
@@ -594,6 +691,22 @@ class Default(WorkerEntrypoint):
         return redirect(location, make_cookie(STATE_COOKIE, state, 600, path="/auth"))
 
     async def auth_callback(self, request, url):
+        """Login must never end on a blank JSON page: any failure shows which step broke."""
+        self._login_step = "start"
+        try:
+            return await self._auth_callback(request, url)
+        except HttpError:
+            raise
+        except Exception as err:
+            step = getattr(self, "_login_step", "?")
+            print("login failed at", step, type(err).__name__, str(err)[:300])
+            return html_response(
+                "<body style='font:16px system-ui;background:#04070f;color:#e8f7ff;padding:40px;max-width:640px;margin:auto'>"
+                "<h1>Login hit a problem</h1><p>Discord accepted you, but Rex's website failed while finishing the login.</p>"
+                f"<p>Tell the developer: <code>step={step} error={type(err).__name__}: {_html.escape(str(err)[:160])}</code></p>"
+                "<p><a style='color:#6fe3a1' href='/auth/login'>Try again</a></p></body>", status=500)
+
+    async def _auth_callback(self, request, url):
         query = {k: v[0] for k, v in parse_qs(url.query).items() if v}
         if query.get("error") in ("consent_required", "interaction_required", "login_required"):
             return redirect("/auth/login?consent=1")
@@ -606,6 +719,7 @@ class Default(WorkerEntrypoint):
         if self.missing_config("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"):
             return redirect("/dashboard?login=failed")
 
+        self._login_step = "discord_token"
         status, text = await http(
             "POST", DISCORD_API + "/oauth2/token",
             {"Content-Type": "application/x-www-form-urlencoded", "User-Agent": USER_AGENT},
@@ -624,6 +738,7 @@ class Default(WorkerEntrypoint):
         except (ValueError, KeyError, TypeError):
             return redirect("/dashboard?login=failed")
 
+        self._login_step = "discord_profile"
         auth = {"Authorization": "Bearer " + access, "User-Agent": USER_AGENT}
         s1, t1 = await http("GET", DISCORD_API + "/users/@me", auth)
         s2, t2 = await http("GET", DISCORD_API + "/users/@me/guilds", auth)
@@ -663,17 +778,29 @@ class Default(WorkerEntrypoint):
             "csrf": secrets.token_urlsafe(24),
             "exp": now() + SESSION_TTL,
         }
+        self._login_step = "save_session"
         await self.store.put("sess:" + token_hash(token), session, ttl=SESSION_TTL)
+        self._login_step = "save_user"
         email = clean_str(user.get("email"), 120) if user.get("verified") and uid not in self.owner_ids() else ""   # owner emails are never stored
-        prev = await self.get_user(uid) or {}
-        rec = dict(prev)
-        rec.update({"n": session["user"]["name"], "u": session["user"]["username"], "a": session["user"]["avatar"],
-                    "e": email or prev.get("e", ""), "ll": now(), "lc": int(prev.get("lc", 0)) + 1,
-                    "fs": prev.get("fs") or now(), "g": [g["id"] for g in managed][:100]})
-        await self.put_user(uid, rec)
-        await self.touch_watch(uid, force=True)
-        if not prev:
-            await features.fire(self, "first_login", uid, url, rec=rec)
+        prev, rec = {}, {}
+        try:        # the session is already saved: a problem in the extras below must never block the login itself
+            prev = await self.get_user(uid) or {}
+            rec = dict(prev)
+            rec.update({"n": session["user"]["name"], "u": session["user"]["username"], "a": session["user"]["avatar"],
+                        "e": email or prev.get("e", ""), "ll": now(), "lc": int(prev.get("lc", 0)) + 1,
+                        "fs": prev.get("fs") or now(), "g": [g["id"] for g in managed][:100]})
+            await self.put_user(uid, rec)
+        except Exception as err:
+            print("login: could not save user record:", type(err).__name__, str(err)[:200])
+        try:
+            await self.touch_watch(uid, force=True)
+        except Exception as err:
+            print("login: touch_watch failed:", type(err).__name__, str(err)[:200])
+        try:
+            if not prev:
+                await features.fire(self, "first_login", uid, url, rec=rec)
+        except Exception as err:
+            print("login: first_login hook failed:", type(err).__name__, str(err)[:200])
         back = "/dashboard"
         if "." in state:
             try:
@@ -892,6 +1019,66 @@ class Default(WorkerEntrypoint):
     async def route_user(self, request, url, path, method):
         session = await self.require_session(request)
 
+        if path == "/api/incident" and method == "GET":
+            iid = (parse_qs(url.query).get("id") or [""])[0]
+            if not re.match(r"^[a-f0-9]{12,32}$", iid):
+                raise HttpError(404, "not_found", "Incident not found.")
+            rec = await self.store.get("inc:" + iid)
+            if not rec:
+                raise HttpError(404, "not_found", "This incident report has expired or does not exist.")
+            access = self.guild_access(session, str(rec.get("gid")))
+            if not access.get("admin"):
+                raise HttpError(403, "forbidden", "Only server admins can read incident reports.")
+            return json_response(rec, headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow"})
+
+        if path == "/api/ai/usage" and method == "GET":
+            import ai
+            return json_response(await ai.usage(self))
+        if path == "/api/ai/chat" and method == "POST":
+            import ai
+            self.check_mutation(request, url, session)
+            uid = str(session["user"]["id"])
+            if rate_limited("aiweb:" + uid, 6, 60):
+                raise HttpError(429, "slow_down", "Slow down a little. Try again in a minute.")
+            raw = await self.read_json(request, 16 * 1024)
+            hist = [{"who": ("Rex" if m.get("role") == "assistant" else "You"), "text": clean_str(m.get("text"), 300)} for m in (raw.get("history") or [])[-6:] if isinstance(m, dict)]
+            req = {"question": clean_str(raw.get("question"), 1500), "history": hist, "user": uid, "name": clean_str(session["user"].get("global_name") or session["user"].get("username"), 40),
+                   "guild": "web", "guild_name": "the Rex website", "tier": "free", "web": True,
+                   "persona": "You are chatting on the Rex website. You can explain Rex's features and help with Discord questions."}
+            try:
+                return json_response(await ai.handle(self, req))
+            except Exception as err:
+                return json_response({"ok": False, "reason": "error", "message": "My brain tripped just now. Try again in a minute.", "detail": type(err).__name__})
+        if path == "/api/ai/aimod-setup" and method == "POST":
+            import ai
+            self.check_mutation(request, url, session)
+            raw = await self.read_json(request, 16 * 1024)
+            gid = str(raw.get("gid") or "")
+            access = self.guild_access(session, gid)
+            guild = await self.store.get("guild:" + gid)
+            if not guild:
+                raise HttpError(404, "bot_not_in_server", "REX is not in that server yet.")
+            if not access["admin"] and not self.owner_mode(session):
+                raise HttpError(403, "forbidden", "You need the Administrator permission to run this setup.")
+            if not self.owner_mode(session) and not tier_active(guild, "ultra"):
+                raise HttpError(403, "needs_ultra", "AI automod needs REX Ultra on this server.")
+            if rate_limited("aisetup:" + str(session["user"]["id"]), 8, 60):
+                raise HttpError(429, "slow_down", "Slow down a little. Try again in a minute.")
+            schema = await self.get_schema()
+            if not schema:
+                raise HttpError(503, "bot_not_synced", "REX has not sent its settings list yet. Is the bot online?")
+            hist = []
+            for m in (raw.get("history") or [])[-14:]:
+                if isinstance(m, dict) and clean_str(m.get("text"), 600):
+                    hist.append({"role": "assistant" if m.get("role") == "assistant" else "user", "text": clean_str(m.get("text"), 600)})
+            if not hist or hist[-1]["role"] != "user":
+                raise HttpError(400, "bad_request", "Send your message first.")
+            try:
+                return json_response(await ai.aimod_setup(self, guild, guild.get("values") or {}, index_schema(schema), hist))
+            except HttpError:
+                raise
+            except Exception as err:
+                return json_response({"ok": False, "reason": "error", "message": "My brain tripped just now. Try again in a minute, or edit the settings below by hand.", "detail": type(err).__name__})
         if path == "/api/me" and method == "GET":
             await self.note_user(session)
             await features.deliver_pending(self, session["user"]["id"], url)
@@ -915,6 +1102,10 @@ class Default(WorkerEntrypoint):
             return await self.api_upload(request, url, session)
         if path == "/api/transcript" and method == "DELETE":
             return await self.api_transcript_delete(request, url, session)
+        if path.startswith("/api/advent/"):
+            return await advent.user_route(self, request, url, path, method, session)
+        if path.startswith("/api/developer/") or path == "/api/roblox/actions":
+            return await roblox.user_route(self, request, url, path, method, session)
         if path.startswith("/api/owner/"):
             return await self.route_owner(request, url, path, method, session)
         if path == "/api/email/prefs":
@@ -993,6 +1184,8 @@ class Default(WorkerEntrypoint):
             "user": {"id": user["id"], "name": user["name"], "username": user["username"],
                      "avatar_url": avatar_url(user["id"], user["avatar"])},
             "is_owner": self.is_owner(session),
+            "developer": await roblox.dev_state(self, session),
+            "advent": await advent.profile_view(self, user["id"]),
             "profile": profile,
             "servers_managed": len(session["guilds"]),
             "bot_online": await self.bot_online(),
@@ -1033,6 +1226,7 @@ class Default(WorkerEntrypoint):
             "guild": {
                 "id": gid, "name": guild["name"], "icon_url": icon_url(gid, guild.get("icon")),
                 "member_count": guild.get("member_count", 0), "tiers": public_tiers(guild.get("tiers") or {}),
+                "recent": bool(guild.get("fresh") and guild.get("joined") and time.time() - guild["joined"] < 7 * 86400),
                 "channels": guild.get("channels", []), "roles": guild.get("roles", []),
             },
             "schema": await self.visible_schema(session),
@@ -1139,7 +1333,9 @@ class Default(WorkerEntrypoint):
     # ---- public: site config, live stats
     async def api_site(self):
         site = await self.get_site()
+        adv = await advent.state(self)
         return json_response({
+            "advent": {"on": adv["on"], "day": adv["day"]},
             "theme": site["theme"], "maintenance": site["maint"], "support_url": self.support_url,
             "beta": {k: self.beta_on(site, k) for k in BETA_FEATURES},
             "invite_url": self.invite_url(), "login_ready": not self.missing_config("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"),
@@ -1222,7 +1418,7 @@ class Default(WorkerEntrypoint):
         channel = body.get("channel") if isinstance(body, dict) else None
         if kind in ("lockdown", "unlock"):
             channel = "0"
-        if kind not in ("ticket", "verify", "lockdown", "unlock") or not isinstance(channel, str) or not (channel == "0" or SNOWFLAKE.match(channel)):
+        if kind not in ("ticket", "verify", "apply", "lockdown", "unlock") or not isinstance(channel, str) or not (channel == "0" or SNOWFLAKE.match(channel)):
             raise HttpError(400, "bad_request", "Choose a panel and a channel.")
         rid = secrets.token_hex(6)
         await self.enqueue(gid, {"id": rid, "ts": now(), "by": user["id"], "byname": user["name"], "op": "publish_panel",
@@ -1360,6 +1556,10 @@ class Default(WorkerEntrypoint):
             await self.save_session(request, session)
             return json_response({"owner_mode": session["om"]})
         self.require_owner_mode(session)
+        if path.startswith("/api/owner/advent"):
+            return await advent.owner_route(self, request, url, path, method, session)
+        if path.startswith("/api/owner/developers"):
+            return await roblox.owner_route(self, request, url, path, method, session)
         if path == "/api/owner/servers" and method == "GET":
             index = await self.store.get("bot:guilds") or {}
             rows = [{"id": gid, "name": v.get("n"), "icon_url": icon_url(gid, v.get("i")), "tier": v.get("t", "free"),
@@ -1427,6 +1627,27 @@ class Default(WorkerEntrypoint):
             return json_response(await self.get_site())
         if path == "/api/owner/email" or path.startswith("/api/owner/email/"):
             return await features.owner_email_route(self, request, url, path, method, session)
+        if path == "/api/owner/welcome":
+            if method == "GET":
+                return json_response({"content": await self.store.get("welcome")})
+            self.check_mutation(request, url, session)
+            if method == "DELETE":
+                await self.store.delete("welcome")
+                return json_response({"ok": True})
+            body = await self.read_json(request, 300 * 1024)
+            secs = []
+            for x in (body.get("sections") or [])[:40] if isinstance(body, dict) else []:
+                if isinstance(x, dict):
+                    sid = re.sub(r"[^a-z0-9-]", "", clean_str(x.get("id"), 40).lower())
+                    if sid and clean_str(x.get("title"), 90) and all(sid != y["id"] for y in secs):
+                        secs.append({"id": sid, "title": clean_str(x.get("title"), 90), "group": clean_str(x.get("group"), 40), "body": str(x.get("body") or "")[:12000]})
+            if not secs:
+                raise HttpError(400, "bad_request", "Keep at least one section.")
+            team = body.get("team") if isinstance(body.get("team"), dict) else {}
+            doc = {"team": {"title": clean_str(team.get("title"), 90), "text": str(team.get("text") or "")[:3000]}, "sections": secs, "updated": now()}
+            await self.store.put("welcome", doc)
+            await self.audit(session, "welcome", "Edited the welcome guide")
+            return json_response({"ok": True})
         if path == "/api/owner/updates" or path.startswith("/api/owner/updates/"):
             import updates
             return await updates.owner_route(self, request, url, path, method, session)
@@ -1543,6 +1764,22 @@ class Default(WorkerEntrypoint):
             stats["hist"] = hist[-96:]
             await self.store.put("stats:latest", stats)
             return json_response({"ok": True})
+        if tail == ["aimod"] and method == "POST":
+            import ai
+            try:
+                return json_response(await ai.mod_check(self, await self.read_json(request, 16 * 1024)))
+            except Exception as err:
+                return json_response({"ok": False, "reason": "error", "detail": type(err).__name__})
+        if tail == ["aiusage"] and method == "GET":
+            import ai
+            return json_response(await ai.usage(self))
+        if tail == ["ai"] and method == "POST":
+            import ai
+            raw = await self.read_json(request, 256 * 1024)
+            try:
+                return json_response(await ai.handle(self, raw))
+            except Exception as err:
+                return json_response({"ok": False, "reason": "error", "message": "My brain tripped just now. Try again in a minute.", "detail": type(err).__name__ + ": " + str(err)[:160]})
         if tail == ["updates"] and method == "POST":
             import updates
             return await updates.bot_route(self, urlparse(request.url), await self.read_json(request, 128 * 1024))
@@ -1580,9 +1817,11 @@ class Default(WorkerEntrypoint):
         if tail == ["sync"] and method == "POST":
             return await self.bot_sync(await self.read_json(request, 2 * 1024 * 1024), urlparse(request.url))
         if tail == ["poll"] and method == "GET":
-            return await self.bot_poll()
+            return await self.bot_poll(parse_qs(urlparse(request.url).query))
         if tail == ["ack"] and method == "POST":
             return await self.bot_ack(await self.read_json(request, 512 * 1024), urlparse(request.url))
+        if tail == ["incident"] and method == "POST":
+            return await self.bot_incident(request, await self.read_json(request, 3 * 1024 * 1024))
         if tail == ["transcript"] and method == "POST":
             return await self.bot_transcript(request, await self.read_json(request, 3 * 1024 * 1024))
         if tail == ["ownercode"] and method == "POST":
@@ -1611,6 +1850,10 @@ class Default(WorkerEntrypoint):
                     await features.fire(self, "bot_leaves_server", str(left["oi"]), urlparse(request.url), {"server": left.get("n", "")})
             await self.store.delete("guild:" + gid)
             return json_response({"ok": True})
+        if tail[:1] == ["advent"]:
+            return await advent.bot_route(self, request, tail[1:], method)
+        if tail[:1] == ["rbx"]:
+            return await roblox.bot_route(self, request, tail[1:], method)
         if tail == ["event"] and method == "POST":
             body = await self.read_json(request, 2048)
             ev, uid = (body.get("event") if isinstance(body, dict) else ""), str((body or {}).get("uid") or "")
@@ -1660,8 +1903,20 @@ class Default(WorkerEntrypoint):
                     await features.fire(self, "bot_joins_server", str(oid), url, {"server": gname})
         return json_response({"ok": True, "received": len(batch), "written": written, "pruned": pruned})
 
-    async def bot_poll(self):
-        queue = await self.store.get("q:all") or {}
+    async def bot_poll(self, query=None):
+        """The bot asks "anything new?". With ?wait=20&ver=N the request is held open and answered the moment something is queued."""
+        query = query or {}
+        try:
+            wait = max(0, min(int((query.get("wait") or ["0"])[0]), 20))
+            since = int((query.get("ver") or ["-1"])[0])
+        except ValueError:
+            wait, since = 0, -1
+        store = self.store
+        ver = await store.version() if store.hub is not None else 0
+        queue = await store.get("q:all") or {}
+        if wait and store.hub is not None and since >= 0 and since == ver:
+            ver = await store.wait_change(since, wait)
+            queue = await store.get("q:all") or {}
         t = now()
         pending = []
         for gid, entries in queue.items():
@@ -1679,9 +1934,11 @@ class Default(WorkerEntrypoint):
         pending.sort(key=lambda p: (-TIER_WEIGHT.get((index.get(p["gid"]) or {}).get("t", "free"), 1) if p["gid"] != "_" else -9, ))
         watch = await self.store.get("watch") or {}
         recent = [uid for uid, ts in watch.items() if t - int(ts) < WATCH_MAX_AGE][:200]
-        hot = bool(pending) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
+        rbx_events = await roblox.take_events(self)
+        adv_grants = await advent.take_grants(self)
+        hot = bool(pending) or bool(rbx_events) or bool(adv_grants) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
         xpq = await self.store.get("xpq") or {}
-        return json_response({"pending": pending[:50], "watch": recent, "hot": hot, "xp": xpq})
+        return json_response({"pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
 
     async def bot_ack(self, body, url=None):
         if not isinstance(body, dict):
@@ -1774,6 +2031,19 @@ class Default(WorkerEntrypoint):
                     ev = "server_unblacklisted" if (entry.get("args") or {}).get("remove") else "server_blacklisted"
                     await features.fire(self, ev, str(gi["oi"]), url, {"server": gi.get("n", "")})
         return json_response({"ok": True, "recorded": sum(len(v) for v in by_guild.values())})
+
+    async def bot_incident(self, request, body):
+        """Rex posts (and later updates) an anti-betray / anti-raid incident report. Readable only by that server's admins."""
+        if not isinstance(body, dict):
+            raise HttpError(400, "bad_request", "Expected an object.")
+        iid, gid = str(body.get("id", "")), str(body.get("gid", ""))
+        if not re.match(r"^[a-f0-9]{12,32}$", iid) or not SNOWFLAKE.match(gid):
+            raise HttpError(400, "bad_request", "Bad incident or guild id.")
+        report = body.get("report") if isinstance(body.get("report"), dict) else {}
+        rec = {"v": 1, "id": iid, "gid": gid, "updated": now(), "report": report}
+        await self.store.put("inc:" + iid, rec, ttl=30 * 24 * 3600)
+        origin = self.public_origin(urlparse(request.url))
+        return json_response({"ok": True, "url": f"{origin}/incident?id={iid}"})
 
     async def bot_transcript(self, request, body):
         if not isinstance(body, dict):

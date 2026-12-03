@@ -16,7 +16,7 @@
       h('div', {},
         h('h1', {}, 'REX'),
         h('div', { class: 'tagline' }, h('span', {}, 'Smart'), h('i', {}, '/'), h('span', {}, 'Helpful'), h('i', {}, '/'), h('span', {}, 'Always here')),
-        h('p', { class: 'lead' }, 'Moderation, tickets, levels, games and security in one Discord bot, with a website where you set it all up. Log in, pick your server, change what you need.'),
+        h('p', { class: 'lead' }, 'Rex is the all-in-one Discord bot: moderation, AutoMod, tickets, levels, economy, giveaways, security and AI, with a website where you set it all up. Log in, pick your server, change what you need.'),
         h('div', { class: 'cta' },
           h('a', { class: 'btn lg', href: inviteUrl, target: inviteUrl.startsWith('http') ? '_blank' : null, rel: 'noopener noreferrer' }, 'Add Rex to your server'),
           h('a', { class: 'btn ghost lg', href: '/dashboard' }, 'Open the dashboard'),
@@ -53,7 +53,9 @@
       set('s-guilds', s.online ? fmtNum(s.guild_count) : '-');
       set('s-users', s.online ? fmtNum(s.user_count) : '-');
       set('s-ping', s.online && s.latency_ms != null ? s.latency_ms + ' ms' : '-');
-      set('s-up', s.online ? fmtDuration(s.uptime_s) + (s.uptime_reason ? ' (' + s.uptime_reason + ')' : '') : '-');
+      const up = document.getElementById('s-up');
+      up.textContent = s.online ? fmtDuration(s.uptime_s) : '-';
+      if (s.online && s.uptime_reason) { const w = document.createElement('small'); w.className = 'up-why'; w.textContent = ' ' + String(s.uptime_reason).slice(0, 120); up.append(w); }
     } catch (e) { pill.textContent = 'Unknown'; }
   }
   status();

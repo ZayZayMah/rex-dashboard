@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/</loc><lastmod>2026-12-03</lastmod><changefreq>weekly</changefreq><priority>1.0</priority>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/og.png</image:loc><image:caption>Rex, the all-in-one Discord bot for moderation, tickets, levels and AI</image:caption></image:image>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/rex-logo.png</image:loc><image:caption>Rex Discord bot logo</image:caption></image:image>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/welcome/home.png</image:loc><image:caption>The Rex website home page</image:caption></image:image>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/about</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/commands</loc><lastmod>2026-12-03</lastmod><changefreq>weekly</changefreq><priority>0.9</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/premium</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.8</priority>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/welcome/premium.png</image:loc><image:caption>Rex Premium, Priority and Ultra plans</image:caption></image:image>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/updates</loc><lastmod>2026-12-03</lastmod><changefreq>weekly</changefreq><priority>0.7</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/live</loc><lastmod>2026-12-03</lastmod><changefreq>daily</changefreq><priority>0.5</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/welcome</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/welcome/ill-add-bot.png</image:loc><image:caption>How to add Rex to a Discord server</image:caption></image:image>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/welcome/ill-ticket.png</image:loc><image:caption>A Rex support ticket in Discord</image:caption></image:image>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/welcome/profile.png</image:loc><image:caption>Your Rex profile page</image:caption></image:image>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/ai</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/dashboard</loc><lastmod>2026-12-03</lastmod><changefreq>weekly</changefreq><priority>0.9</priority>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/welcome/server-groups.png</image:loc><image:caption>Rex dashboard server settings groups</image:caption></image:image>
+<image:image><image:loc>https://rex.g7m4fcmnz9.workers.dev/img/welcome/server-tickets.png</image:loc><image:caption>Rex dashboard ticket settings</image:caption></image:image>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/support</loc><lastmod>2026-12-03</lastmod><changefreq>weekly</changefreq><priority>0.9</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.7</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/getting-started</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/commands</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/plans</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/moderation</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/troubleshooting</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/faq</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/terms</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/privacy</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/rules</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/security</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+<url><loc>https://rex.g7m4fcmnz9.workers.dev/docs/roblox-link</loc><lastmod>2026-12-03</lastmod><changefreq>monthly</changefreq><priority>0.6</priority>
+</url>
+</urlset>

@@ -34,7 +34,14 @@ async function api(path, opts = {}) {
     init.body = JSON.stringify(opts.body);
   }
   if (init.method !== 'GET' && REX.csrf) init.headers['X-CSRF-Token'] = REX.csrf;
-  const res = await fetch(path, init);
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 20000) : null;
+  if (ctl) init.signal = ctl.signal;
+  let res;
+  try { res = await fetch(path, init); } catch (e) {
+    const err = new Error(e && e.name === 'AbortError' ? 'The server took too long to answer. Try again in a moment.' : 'Could not reach Rex. Check your connection.');
+    err.status = 0; throw err;
+  } finally { if (timer) clearTimeout(timer); }
   let data = null;
   try { data = await res.json(); } catch (e) { /* not json */ }
   if (!res.ok) {
@@ -155,16 +162,16 @@ function mountFooter() {
     h('div', { class: 'foot-brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('div', {}, h('b', {}, 'Rex'), h('div', { class: 'small' }, 'Smart. Helpful. Always here.'))),
     h('div', { class: 'foot-links' },
       h('a', { href: '/about' }, 'About'), h('a', { href: '/commands' }, 'Commands'), h('a', { href: '/premium' }, 'Premium'),
-      h('a', { href: '/live' }, 'Live stats'), h('a', { href: '/updates' }, 'Updates'), h('a', { href: '/docs' }, 'Docs'), h('a', { href: '/dashboard' }, 'Dashboard')),
+      h('a', { href: '/live' }, 'Live stats'), h('a', { href: '/updates' }, 'Updates'), h('a', { href: '/welcome' }, 'Guide'), h('a', { href: '/docs' }, 'Docs'), h('a', { href: '/dashboard' }, 'Dashboard')),
     h('span', { class: 'small' }, 'Not affiliated with Discord Inc.')));
 }
 
-const ABOUT_KEYS = ['about', 'commands', 'premium', 'live', 'docs', 'updates'];
+const ABOUT_KEYS = ['about', 'commands', 'premium', 'live', 'docs', 'updates', 'welcome'];
 
 function subnav(active) {
   const item = (href, label, key) => h('a', { href, class: active === key ? 'active' : '' }, label);
   return h('nav', { class: 'subnav', 'aria-label': 'About sections' },
-    item('/about', 'Overview', 'about'), item('/commands', 'Commands', 'commands'), item('/premium', 'Premium', 'premium'), item('/live', 'Live stats', 'live'), item('/updates', 'Updates', 'updates'), item('/docs', 'Docs', 'docs'));
+    item('/about', 'Overview', 'about'), item('/commands', 'Commands', 'commands'), item('/premium', 'Premium', 'premium'), item('/live', 'Live stats', 'live'), item('/updates', 'Updates', 'updates'), item('/welcome', 'Guide', 'welcome'), item('/docs', 'Docs', 'docs'), item('/ai', 'Ask Rex', 'ai'));
 }
 
 function renderMaintenance(m, isOwnerPage) {
@@ -180,9 +187,10 @@ async function loadSite() {
     if (REX.site.support_url) REX.support = REX.site.support_url;
     if (window.rexApplyTheme && window.rexApplyTheme(REX.site.theme)) {
       // the theme changed since this visitor's last visit: rebuild the page from scratch so nothing is left half-styled
-      let again = false;
-      try { again = sessionStorage.getItem('rex-theme-reload') === REX.site.theme; sessionStorage.setItem('rex-theme-reload', REX.site.theme); } catch (e) { /* ignore */ }
-      if (!again) { location.reload(); await new Promise(() => {}); }
+      // reload at most once per theme; if the browser blocks storage we never reload (no endless "loading")
+      let again = true;
+      try { again = sessionStorage.getItem('rex-theme-reload') === REX.site.theme; if (!again) sessionStorage.setItem('rex-theme-reload', REX.site.theme); } catch (e) { again = true; }
+      if (!again) { location.reload(); await new Promise((r) => setTimeout(r, 4000)); }
     }
   } catch (e) { REX.site = null; }
   return REX.site;
@@ -192,6 +200,37 @@ function addStrip(node) {
   let box = document.querySelector('.strips');
   if (!box) { box = h('div', { class: 'strips' }); document.getElementById('nav').after(box); }
   box.append(node);
+}
+
+
+/* When Rex is opened from the Home Screen it behaves like an app: a bottom tab bar replaces the top links. */
+function mountTabbar(active, me) {
+  if (!document.documentElement.classList.contains('app-mode') || document.getElementById('tabbar')) return;
+  const ico = (d) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = d; return s; };
+  const ICONS = {
+    home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>',
+    dash: '<rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/>',
+    cmd: '<path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 6l-3 12"/>',
+    star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+  };
+  const tab = (href, key, label, icon) => h('a', { href, class: 'tab' + (active === key ? ' active' : ''), 'aria-current': active === key ? 'page' : null }, ico(ICONS[icon]), h('span', {}, label));
+  let sheet = null;
+  const closeSheet = () => { if (sheet) { sheet.remove(); sheet = null; } };
+  const more = h('button', { type: 'button', class: 'tab', 'aria-haspopup': 'true' }, ico(ICONS.more), h('span', {}, 'More'));
+  more.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (sheet) return closeSheet();
+    const link = (href, t) => h('a', { href }, t);
+    sheet = h('div', { class: 'tab-sheet', role: 'menu' },
+      link('/about', 'About Rex'), link('/updates', 'Updates'), link('/live', 'Live stats'), link('/docs', 'Docs'), link('/welcome', 'Guide'),
+      me && me.beta && me.beta.support ? link('/support', 'Support') : null, link('/profile', me ? 'Profile' : 'Log in'));
+    document.body.append(sheet);
+  });
+  document.addEventListener('click', (e) => { if (sheet && !sheet.contains(e.target)) closeSheet(); });
+  document.body.append(h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'App' },
+    tab('/', 'home', 'Home', 'home'), tab('/dashboard', 'dashboard', 'Servers', 'dash'), tab('/commands', 'commands', 'Commands', 'cmd'), tab('/premium', 'premium', 'Premium', 'star'), more));
+  document.body.classList.add('has-tabbar');
 }
 
 async function mountNav(active) {
@@ -223,6 +262,7 @@ async function mountNav(active) {
         h('a', { href: '/updates' }, 'Updates', h('small', {}, 'New features and fixes')),
         h('a', { href: '/docs' }, 'Docs', h('small', {}, 'Guides, terms and policies')))),
     h('a', { href: '/dashboard', class: active === 'dashboard' ? 'active' : '' }, 'Dashboard'),
+    site && site.advent && site.advent.on && site.advent.day <= 26 ? h('a', { href: '/advent', class: active === 'advent' ? 'active' : '' }, '🎁 Advent') : null,
     me && me.beta && me.beta.support ? h('a', { href: '/support', class: active === 'support' ? 'active' : '' }, 'Support') : null);
 
   const themed = window.rexLayout && window.rexLayout.nav[document.documentElement.getAttribute('data-theme')];
@@ -269,6 +309,7 @@ async function mountNav(active) {
   }
   const measure = () => { let t = 0; const b = document.querySelector('.strips'); t = b ? b.offsetHeight : 0;; document.documentElement.style.setProperty('--strip-h', t + 'px'); };
   measure(); addEventListener('resize', measure); setTimeout(measure, 400);
+  mountTabbar(active, me);
   document.dispatchEvent(new CustomEvent('rex:ready', { detail: { me, site } }));
   return me;
 }
@@ -323,3 +364,69 @@ function redeemWidget(guilds, fixedGid, onDone) {
     fixedGid ? null : h('div', {}, h('label', { class: 'lbl' }, 'Server'), sel),
     h('div', {}, h('label', { class: 'lbl' }, 'Code'), code), h('div', {}, btn), out);
 }
+
+
+/* ---- sideways scrolling that works with a mouse: wheel over a row that scrolls sideways, and click-and-drag */
+(function () {
+  const sideways = (el) => { for (; el && el !== document.body; el = el.parentElement) { const cs = getComputedStyle(el); if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 2) return el; } return null; };
+  document.addEventListener('wheel', (e) => {
+    const el = sideways(e.target); if (!el || e.ctrlKey) return;
+    const vertical = el.scrollHeight > el.clientHeight + 2 && getComputedStyle(el).overflowY !== 'visible';
+    const dx = e.deltaX || (e.shiftKey || !vertical ? e.deltaY : 0);
+    if (!dx) return;
+    const before = el.scrollLeft; el.scrollLeft += dx;
+    if (el.scrollLeft !== before) e.preventDefault();
+  }, { passive: false });
+  let drag = null, moved = false;
+  document.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0 || e.target.closest('input,textarea,select,[contenteditable],.eb-canvas,.eb-stage')) return;
+    const el = sideways(e.target); if (el) { drag = { el, x: e.clientX, left: el.scrollLeft }; moved = false; }
+  });
+  document.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x; if (Math.abs(dx) > 6) { moved = true; drag.el.scrollLeft = drag.left - dx; drag.el.style.cursor = 'grabbing'; } });
+  const end = () => { if (drag) { drag.el.style.cursor = ''; drag = null; } };
+  document.addEventListener('pointerup', end); document.addEventListener('pointercancel', end);
+  document.addEventListener('click', (e) => { if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; } }, true);
+}());
+
+/* ---- Rex icons: swap everyday emoji (✅ ❌ 🎫 ...) for the Rex icon set (/img/emoji). Seasonal and decorative emoji are left alone. ---- */
+(function () {
+  const MAP = {"✅": "ok", "✔": "ok", "☑": "check_dbl", "❌": "no", "✖": "no", "✕": "no", "❎": "no", "⚠": "warn", "ℹ": "info", "🛡": "shield", "🚨": "shield_alert", "💎": "gem", "⭐": "star", "🌟": "star", "★": "star", "☆": "star_o", "🔒": "lock", "🔐": "lock", "🔓": "unlock", "🎫": "ticket", "🎟": "ticket", "👑": "crown", "⏳": "hourglass", "⌛": "hourglass", "🤖": "bot", "📝": "note", "📄": "note", "📃": "note", "📊": "chart", "📈": "chart", "🎉": "party", "🎊": "party", "🛠": "tools", "🔧": "tools", "🔑": "key", "🏆": "trophy", "📋": "clipboard", "✨": "sparkles", "👥": "users", "👤": "user", "🧑": "user", "🙋": "user", "🗑": "trash", "🔗": "link", "🎁": "gift", "🧹": "broom", "⚖": "scale", "🔨": "gavel", "📩": "mail", "📧": "mail", "✉": "mail", "💌": "mail", "💬": "message", "🗨": "message", "💡": "bulb", "🧠": "bulb", "📜": "scroll", "❤": "heart", "💖": "heart", "♥": "heart", "💘": "heart", "💰": "coins", "🪙": "coins", "✂": "scissors", "🌐": "globe", "➕": "plus", "🗂": "folder", "📁": "folder", "📂": "folder", "🚫": "ban", "⛔": "ban", "⚙": "settings", "🎭": "masks", "🎨": "palette", "🐛": "bug", "🚀": "rocket", "👢": "kick", "👍": "thumbs", "📣": "megaphone", "📢": "megaphone", "🔇": "mute", "🎮": "gamepad", "🕹": "gamepad", "📺": "tv", "💣": "boom", "💥": "boom", "❔": "help", "❓": "help", "🏠": "home", "📍": "pin", "📌": "pin", "📚": "book", "📕": "book", "📖": "book", "🔎": "search", "🔍": "search", "✏": "pencil", "🔁": "repeat", "🔄": "repeat", "⏱": "clock", "⏰": "clock", "🕐": "clock", "⏲": "clock", "⚡": "zap", "🚩": "flag", "🔔": "bell", "👁": "eye", "🖼": "image", "🏷": "tag", "📅": "calendar", "📎": "paperclip", "🎲": "dice", "↩": "thread", "🧰": "toolbox", "🟢": "dot_green", "🔴": "dot_red", "🟡": "dot_yellow"};
+  const rx = new RegExp('(?:' + Object.keys(MAP).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\uFE0F?', 'g');
+  const SKIP = 'script,style,textarea,input,select,option,title,[contenteditable],.noemoji,.eb-stage,.mbox-text,.mbox-body,.mbox-frame';
+  function icon(name, ch, par) {
+    /* big text (headings, hero, big numbers) gets the round badge; everything else gets the bigger, circle-free twin so it stays readable */
+    let big = false; try { big = par && parseFloat(getComputedStyle(par).fontSize) >= 26; } catch (e) {}
+    const i = document.createElement('img'); i.className = 'rx-emoji' + (big ? '' : ' rx-free'); i.alt = ch; i.src = '/img/emoji/' + (big ? 'rex_' : 'rexf_') + name + '.svg'; i.draggable = false; i.width = 20; i.height = 20; return i;
+  }
+  function swap(root) {
+    if (!root || !document.createTreeWalker) return;
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue && rx.test((rx.lastIndex = 0, n.nodeValue)) && !(n.parentElement && n.parentElement.closest(SKIP))) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+    const hits = []; while (w.nextNode()) hits.push(w.currentNode);
+    hits.forEach((n) => {
+      const t = n.nodeValue, f = document.createDocumentFragment(); let last = 0, m; rx.lastIndex = 0;
+      while ((m = rx.exec(t))) { if (m.index > last) f.append(t.slice(last, m.index)); const name = MAP[m[0].replace(/\uFE0F/g, '')]; f.append(name ? icon(name, m[0], n.parentElement) : m[0]); last = m.index + m[0].length; }
+      if (last < t.length) f.append(t.slice(last)); n.replaceWith(f);
+    });
+  }
+  let queued = false; const dirty = new Set();
+  const flush = () => { queued = false; const els = [...dirty]; dirty.clear(); els.forEach((e) => { if (e && e.isConnected) swap(e); }); };
+  new MutationObserver((ms) => { ms.forEach((m) => m.addedNodes.forEach((n) => dirty.add(n.nodeType === 1 ? n : n.parentElement))); if (!queued) { queued = true; requestAnimationFrame(flush); } })
+    .observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', () => swap(document.body));
+  window.RexEmoji = { swap };
+}());
+
+/* Safety net: if a page script crashes while the page is still showing its loading placeholder, say so instead of spinning forever. */
+(function () {
+  function crashed(msg) {
+    const app = document.getElementById('app');
+    if (!app || !app.querySelector(':scope > .skel')) return;
+    app.replaceChildren(h('div', { class: 'narrow' }, h('div', { class: 'state' }, h('h2', {}, 'This page did not load'),
+      h('p', { class: 'muted' }, 'Something went wrong on our side. Reloading usually fixes it.'),
+      h('p', { class: 'muted small' }, String(msg || '').slice(0, 200)),
+      h('a', { class: 'btn', href: location.href }, 'Reload'))));
+  }
+  window.addEventListener('unhandledrejection', (e) => crashed(e.reason && e.reason.message));
+  window.addEventListener('error', (e) => crashed(e.message));
+  setTimeout(() => crashed('Still loading after 25 seconds.'), 25000);
+})();

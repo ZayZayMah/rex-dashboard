@@ -1,0 +1,19 @@
+User-agent: *
+Allow: /
+Allow: /img/
+Disallow: /api/
+Disallow: /auth/
+Disallow: /owner
+Disallow: /admin
+Disallow: /profile
+Disallow: /developer
+Disallow: /game
+Disallow: /server
+Disallow: /studio
+Disallow: /email-builder
+Disallow: /page-builder
+Disallow: /transcript
+Disallow: /apply
+Disallow: /incident
+
+Sitemap: https://rex.g7m4fcmnz9.workers.dev/sitemap.xml

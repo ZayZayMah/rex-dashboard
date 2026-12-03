@@ -1,0 +1,16 @@
+{
+ "name": "Server info",
+ "summary": "Count players and read server uptime.",
+ "actions": [
+  {
+   "name": "server_info",
+   "label": "Server info",
+   "description": "Player count and uptime in seconds.",
+   "params": []
+  }
+ ],
+ "luau": "Handlers.server_info = function(a)\n  return { players = #Players:GetPlayers(), uptime = math.floor(time()) }\nend",
+ "id": "lib-server-announce",
+ "src": "library",
+ "on": true
+}

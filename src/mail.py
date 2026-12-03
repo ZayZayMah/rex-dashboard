@@ -54,7 +54,7 @@ FONTS = {
 }
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 URL = re.compile(r"^https?://[^\s<>\"']{4,480}$")
-VARIABLES = ("name", "first_name", "dashboard_url", "site_url", "unsubscribe_url", "unsubscribe_link", "logo_url", "support_url", "date", "server")
+VARIABLES = ("name", "first_name", "dashboard_url", "site_url", "unsubscribe_url", "unsubscribe_link", "logo_url", "support_url", "date", "server", "code")
 
 
 def _rgb(hx):
@@ -233,7 +233,14 @@ def auto_mobile(els):
         if kids.get(e["id"]):
             s = w / e["d"]["w"]
             for k in kids[e["id"]]:
-                place(k, (k["d"]["x"] - e["d"]["x"]) * s, y + (k["d"]["y"] - e["d"]["y"]), k["d"]["w"] * s, k["d"]["h"])
+                kx, kw, kh = (k["d"]["x"] - e["d"]["x"]), k["d"]["w"], k["d"]["h"]
+                if k["t"] in ("text", "button") or kw >= 0.6 * e["d"]["w"]:
+                    nx, nw = kx * s, kw * s          # text and wide pieces stretch with the box
+                    nh = round(kh * (nw / kw)) if k["t"] in ("image", "rect") else kh
+                else:
+                    nw, nh = kw, kh                   # small shapes, logos and icons keep their size and shape
+                    nx = min(kx * s, max(0, w - kw))
+                place(k, nx, y + (k["d"]["y"] - e["d"]["y"]), nw, nh)
             # children are positioned relative to the box: convert to canvas coordinates
             for k in kids[e["id"]]:
                 out[k["id"]]["x"] += round(x)
@@ -441,7 +448,7 @@ def _element(node, cx):
         return (f'<table role="presentation" width="{w}" cellpadding="0" cellspacing="0" border="0" style="width:{w}px"><tr><td valign="top" height="{h}" style="height:{h}px">'
                 f'<div style="position:relative;width:{w}px;height:{h}px">{"".join(parts)}</div></td></tr></table>')
     t = e["t"]
-    rad = f"border-radius:{e['radius']}px;" if e.get("radius") else ""
+    rad = f"border-radius:{_radius(e, w, h, cx.mode)}px;" if _radius(e, w, h, cx.mode) else ""
     bg = e.get("bg") if e.get("bg") and e["bg"] != "transparent" else ""
     eff_color = (e.get("color") or cx.d["color"]) if t in ("text", "button") else ""
     bgattr = (f' bgcolor="{bg}"' if bg else "") + cx.dkcls(e, bg, eff_color)
@@ -467,7 +474,7 @@ def _element(node, cx):
         src = _fill_url(e.get("src"), cx.v)
         if not URL.match(src or ""):
             return (f'<table role="presentation" width="{w}" cellpadding="0" cellspacing="0" border="0" style="width:{w}px"><tr><td height="{h}" align="center" valign="middle" '
-                    f'style="height:{h}px;background:#e6ebf5;color:#8a97b3;font:12px Arial,sans-serif;border-radius:{e["radius"]}px">Add a picture</td></tr></table>')
+                    f'style="height:{h}px;background:#e6ebf5;color:#8a97b3;font:12px Arial,sans-serif;border-radius:{_radius(e, w, h, cx.mode)}px">Add a picture</td></tr></table>')
         size = f"width:{w}px;height:{h}px;object-fit:{e['fit']};" if e["fit"] != "auto" else f"width:{w}px;height:auto;"
         tag = (f'<img src="{html.escape(src)}" width="{w}" {"" if e["fit"] == "auto" else f"height={chr(34)}{h}{chr(34)} "}alt="{html.escape(fill_vars(e.get("alt", ""), cx.v))}" '
                f'style="display:block;border:0;outline:none;text-decoration:none;{size}{rad}">')
@@ -495,6 +502,22 @@ def _element(node, cx):
     body = _markup(fill_vars(e.get("text", ""), cx.v), cx.d["link"])
     return (f'<table role="presentation" width="{w}" cellpadding="0" cellspacing="0" border="0" style="width:{w}px;{rad}{_border(e)}border-collapse:separate"><tr>'
             f'<td width="{w - 2 * pad - 2 * bw}" height="{max(h - 2 * pad - 2 * bw, 1)}" valign="{e["va"]}"{bgattr} style="height:{max(h - 2 * pad - 2 * bw, 1)}px;{bgcss}{style}padding:{pad}px;{rad}">{body}</td></tr></table>')
+
+
+def _radius(e, w, h, mode):
+    """Corner radius that looks right for the box's size. Real circles stay circles; long pill buttons/boxes become soft rounded rectangles
+    (text in a full pill gets squeezed and uneven when it wraps), and phone layouts get softer corners than desktop."""
+    r = int(e.get("radius") or 0)
+    if r <= 0:
+        return 0
+    short = max(1, min(w, h))
+    if abs(w - h) <= 2 and r >= short / 2 - 1:
+        return r                                   # a circle (logo badge, number dot)
+    r = min(r, short // 2)
+    cap = 14 if mode == "m" else 22
+    if short <= 34:
+        cap = 999 if mode == "d" else 17            # small label pills keep the pill shape on desktop
+    return min(r, cap)
 
 
 def _layout(design, mode, v):
@@ -535,7 +558,7 @@ def render(design, v, subject="", force_dark=False):
     page_bg = design["page"]
     rad = design["radius"]
 
-    def card(inner, width, maxw):
+    def card(inner, width, maxw, rad=rad):
         return (f'<table role="presentation" class="dk-card" width="{width}" cellpadding="0" cellspacing="0" border="0" align="center" bgcolor="{page_bg}" '
                 f'style="width:{width}px;max-width:{maxw};background:{page_bg};border-radius:{rad}px;border-collapse:separate;overflow:hidden"><tr><td>{inner}</td></tr></table>')
     dark_on = design.get("dark") != "off"
@@ -554,7 +577,7 @@ def render(design, v, subject="", force_dark=False):
            f'<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">{pre}{"&nbsp;&zwnj;" * 40 if pre else ""}</div>'
            f'<table role="presentation" class="dk-bg" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="{design["bg"]}" style="background:{design["bg"]}"><tr><td align="center" class="rx-o" style="padding:{outer}px 0">'
            f'<div class="rx-d">{card(d_html, W, "100%")}</div>'
-           f'<div class="rx-m">{card(m_html, MOB_W, "100%")}</div>'
+           f'<div class="rx-m">{card(m_html, MOB_W, "100%", min(rad, 18))}</div>'
            f'</td></tr></table></body></html>')
     lines = []
     for e in sorted(design["els"], key=lambda e: (e["d"]["y"], e["d"]["x"])):

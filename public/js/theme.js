@@ -5,11 +5,12 @@
   try { theme = localStorage.getItem('rex-site-theme') || 'normal'; } catch (e) {}
   if (theme !== 'halloween' && theme !== 'christmas') theme = 'normal';
   var root = document.documentElement;
+  try { if (window.navigator.standalone || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)) root.classList.add('app-mode'); } catch (e) {}
   root.setAttribute('data-theme', theme);
   window.rexApplyTheme = function (next) {
     if (next !== 'halloween' && next !== 'christmas') next = 'normal';
     try { localStorage.setItem('rex-site-theme', next); } catch (e) {}
-    if (root.getAttribute('data-theme') === next && document.getElementById('theme-css-' + next)) return false;
+    if (root.getAttribute('data-theme') === next && (next === 'normal' || document.getElementById('theme-css-' + next))) return false;
     root.setAttribute('data-theme', next);
     window.rexLoadThemeCss(next);
     return true;

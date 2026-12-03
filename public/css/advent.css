@@ -1,0 +1,23 @@
+.adv{padding:28px 0 70px}
+.adv-banner{width:100%;border-radius:18px;display:block;border:1px solid var(--line,#2a3550)}
+.adv-day{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;margin-top:18px}
+@media(max-width:760px){.adv-day{grid-template-columns:1fr}}
+.adv-today{border-radius:18px;overflow:hidden;border:1px solid var(--line,#2a3550);background:var(--card,#0e1626)}
+.adv-today img{width:100%;display:block}
+.adv-today .in{padding:16px;display:grid;gap:10px}
+.adv-doors{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.adv-door{aspect-ratio:1;border-radius:12px;border:1px solid var(--line,#2a3550);background:var(--card,#0e1626);display:grid;place-items:center;font:700 1.15rem 'Chakra Petch',sans-serif;position:relative;overflow:hidden;padding:0}
+.adv-door.open{background:linear-gradient(135deg,#8c1d2f,#3d0f1a);color:#fff}
+.adv-door.today{outline:2px solid #ffd75a;box-shadow:0 0 18px #ffd75a55}
+.adv-door.future{opacity:.45}
+.adv-door img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.9}
+.adv-door span{position:relative;text-shadow:0 1px 4px #000}
+.adv-prize{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:center}
+.adv-prize img{width:120px;border-radius:14px}
+.adv-tier{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.75rem;font-weight:700;color:#10131c}
+.adv-tier.common{background:#78aac8}.adv-tier.uncommon{background:#6ed28c}.adv-tier.rare{background:#5a96ff}.adv-tier.epic{background:#be78ff}.adv-tier.legendary{background:#ffbe46}.adv-tier.mythic{background:#ff6e96}
+.adv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin-top:10px}
+.adv-grid img{width:100%;border-radius:12px;display:block}
+.adv-grid small{display:block;text-align:center;margin-top:4px}
+.adv-fin{margin-top:18px;text-align:center}
+.adv-fin img.hero{width:100%;border-radius:18px}

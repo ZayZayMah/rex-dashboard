@@ -29,7 +29,7 @@
     ['Welcome and leave images', 0, 0, 0, 1], ['Anti-spam, anti-link, AutoMod', 0, 1, 1, 1], ['Custom slash commands', 0, 1, 1, 1], ['Raid thresholds and spam mode', 0, 0, 1, 0],
     ['Join-burst and new-account alerts', 0, 0, 0, 1], ['Message edit/delete logs', 0, 0, 0, 1], ['Custom bot nickname and status', 0, 0, 0, 1],
   ];
-  const matrix = h('div', { class: 'panel' }, h('table', { class: 'tbl' },
+  const matrix = h('div', { class: 'panel tbl-scroll' }, h('table', { class: 'tbl' },
     h('thead', {}, h('tr', {}, h('th', {}, 'Feature'), h('th', {}, 'Free'), h('th', {}, 'Premium'), h('th', {}, 'Priority'), h('th', {}, 'Ultra'))),
     h('tbody', {}, MATRIX.map((r) => h('tr', {}, h('td', {}, r[0]), yes(r[1]), yes(r[2]), yes(r[3]), yes(r[4]))))));
 
