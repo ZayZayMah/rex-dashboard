@@ -16,7 +16,7 @@
   if (B.support && B.support !== 'off') LEAVES.push(['support', 'Support', 'support']);
   if (B.email && B.email !== 'off') LEAVES.push(['inbox', 'Inbox', 'mail'], ['email', 'Email', 'mail']);
   if (B.pages && B.pages !== 'off') LEAVES.push(['pages', 'Pages', 'content']);
-  LEAVES.push(['updates', 'Updates', 'content'], ['welcome', 'Welcome guide', 'content'], ['audit', 'Audit', 'system'], ['health', 'Health', 'system']);
+  LEAVES.push(['advent', 'Advent', 'content'], ['updates', 'Updates', 'content'], ['welcome', 'Welcome guide', 'content'], ['audit', 'Audit', 'system'], ['health', 'Health', 'system']);
   const GROUP_NAMES = { tools: 'Tools', website: 'Website', people: 'Servers & users', support: 'Support', mail: 'Mail', content: 'Pages & updates', system: 'Audit & health' };
   const TABS = LEAVES;
   const groupOf = (id) => (LEAVES.find((l) => l[0] === id) || [])[2];
@@ -475,6 +475,32 @@
   }
 
   /* ---- audit */
+  async function adventTab() {
+    const d = await api('/api/owner/advent');
+    const post = async (body, ok) => { try { const r = await api('/api/owner/advent', { method: 'POST', body }); if (ok) toast(ok, 'ok'); render(); return r; } catch (e) { toast(e.message, 'bad'); return null; } };
+    const st = d.state, fmt = (t) => t ? new Date(t * 1000).toLocaleString() : 'n/a';
+    const day = h('input', { type: 'number', min: 1, max: 26, value: st.day || new Date().getDate(), style: 'width:90px' });
+    const hrs = h('input', { type: 'number', min: 0.1, step: 0.5, value: 24, style: 'width:90px' });
+    const prev = h('div', { class: 'muted small' });
+    const top = Object.entries((d.stats && d.stats.prizes) || {}).sort((a, b) => b[1] - a[1]).slice(0, 12);
+    return h('div', { class: 'stack' },
+      h('div', { class: 'frame stack' }, h('h3', { style: 'margin:0' }, 'Advent calendar: ' + (st.on ? 'ON (door ' + st.day + (st.day > 25 ? ', finale' : '') + ')' : 'OFF')),
+        h('p', { class: 'muted small', style: 'margin:0' }, st.on && st.next_at ? 'Next door opens ' + fmt(st.next_at) : 'Turn it on when the Christmas theme is on. Rex DMs the owners on November 30th as a reminder' + (d.cfg.dm_sent ? ' (already sent).' : '.')),
+        h('div', { class: 'row-b' },
+          h('button', { class: 'btn', type: 'button', onclick: () => post({ op: 'start' }, 'Started on today\'s date') }, 'Quick start (match today)'),
+          st.on ? h('button', { class: 'btn ghost', type: 'button', onclick: () => post({ op: 'off' }, 'Turned off') }, 'Turn off') : h('button', { class: 'btn ghost', type: 'button', onclick: () => post({ op: 'on' }, 'Turned on') }, 'Turn on'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => post({ op: 'end' }, 'Showing the Merry Christmas card') }, 'Show Merry Christmas card'))),
+      h('div', { class: 'frame stack' }, h('h3', { style: 'margin:0' }, 'Set the day by hand'),
+        h('p', { class: 'muted small', style: 'margin:0' }, 'Pick which door it is now (1 to 25, 26 = finale) and how many hours until the next one unlocks. Doors then open every 24 hours after that. The website and the Discord message update on their own.'),
+        h('div', { class: 'row-b' }, h('label', {}, 'Day ', day), h('label', {}, 'Next door in (hours) ', hrs), h('button', { class: 'btn', type: 'button', onclick: () => post({ op: 'set', day: +day.value, in_hours: +hrs.value, on: true }, 'Saved') }, 'Set'))),
+      h('div', { class: 'frame stack' }, h('h3', { style: 'margin:0' }, 'Testing'),
+        h('div', { class: 'row-b' }, h('button', { class: 'btn ghost', type: 'button', onclick: async () => { const r = await post({ op: 'preview', day: st.day || 1 }); if (r) prev.textContent = 'Twenty rolls: ' + r.rolls.map((p) => p.name).join(', '); } }, 'Roll 20 times (no claim)'),
+          h('button', { class: 'btn ghost', type: 'button', onclick: () => post({ op: 'undo_me', day: st.day || 1 }, 'Your claim for today was cleared') }, 'Clear my claim for today')), prev),
+      h('div', { class: 'frame stack' }, h('h3', { style: 'margin:0' }, 'Stats'), h('p', { class: 'muted small', style: 'margin:0' }, d.finale.total + ' doors opened by ' + d.finale.people + ' people. Discord messages kept up to date: ' + d.msgs + '.'),
+        top.length ? h('p', { class: 'small', style: 'margin:0' }, top.map(([k, n]) => k + ' × ' + n).join(' · ')) : null,
+        h('p', { class: 'small muted', style: 'margin:0' }, 'Post the Discord message with /messages → Advent calendar (official server, owners only).')));
+  }
+
   async function developersTab() {
     const d = await api('/api/owner/developers');
     const ops = async (uid, op) => { try { await api('/api/owner/developers', { method: 'POST', body: { uid, op } }); toast('Done', 'ok'); render(); } catch (e) { toast(e.message, 'bad'); } };
@@ -722,6 +748,7 @@
       else if (tab === 'updates') node = await updatesTab();
       else if (tab === 'welcome') node = await welcomeTab();
       else if (tab === 'developers') node = await developersTab();
+      else if (tab === 'advent') node = await adventTab();
       else if (tab === 'audit') node = await auditTab();
       else node = await healthTab();
       pane.replaceChildren(node);

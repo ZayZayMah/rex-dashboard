@@ -1,6 +1,20 @@
 {
- "build": "e907303012",
+ "build": "a61bf40ce0",
  "entries": [
+  {
+   "id": "w-2026-12-02-advent",
+   "date": "2026-12-02",
+   "kind": "website",
+   "topic": "updates",
+   "title": "Rex Advent Calendar",
+   "summary": "Open one door a day in December for Rex prizes, on the website or in Discord.",
+   "items": [
+    "🎁 One door per person per day, shared between the website and Discord so you can never get two prizes for a day.",
+    "📈 The later the day, the better the odds. Christmas Day has the best chance of Free Lifetime Ultra (1 in 5,000).",
+    "🔎 'What can I get?' shows every prize and the odds.",
+    "🎅 Prizes: Premium and Ultra trials, bot branding, custom roles, profile tags and stickers."
+   ]
+  },
   {
    "id": "w-2026-11-30-devsetup",
    "date": "2026-11-30",

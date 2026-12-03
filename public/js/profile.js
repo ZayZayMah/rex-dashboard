@@ -20,7 +20,7 @@
       h('img', { class: 'prof-avatar', src: u.avatar_url, alt: '', width: 128, height: 128, onclick: () => { if (++taps >= 7 && !secretOpen) { secretOpen = true; draw(); } } }),
       h('h1', {}, u.name), h('div', { class: 'muted' }, '@' + u.username),
       h('div', { style: 'display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap' },
-        p && p.account_premium ? tierBadge('premium') : null, data.is_owner ? h('span', { class: 'badge warn' }, 'Rex owner') : null)));
+        p && p.account_premium ? tierBadge('premium') : null, ...((data.advent && data.advent.tags) || []).map((t) => h('span', { class: 'badge' }, t.label)), data.advent && data.advent.lifetime ? h('span', { class: 'badge warn' }, '💖 Lifetime Ultra') : null, data.is_owner ? h('span', { class: 'badge warn' }, 'Rex owner') : null)));
     body.replaceChildren();
     if (!p) {
       body.append(h('div', { class: 'well center' }, h('span', { class: 'spin' }), h('p', { class: 'muted', style: 'margin:10px 0 0' }, !data.bot_online ? 'Rex looks offline right now. Your stats will appear as soon as it is back.' : tries > 25 ? 'Still fetching. Rex is busy, this can take a minute.' : 'Fetching your stats from Rex...')));

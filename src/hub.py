@@ -76,8 +76,14 @@ class Hub(DurableObject):
             return _j({"ok": True, "found": rec is not None, "value": rec["v"] if rec else None, "ver": self._version()})
         if op == "put":
             self._put(key, msg.get("value"), msg.get("ttl"))
-            ver = self._bump() if key in ("q:all", "xpq", "rbx:ev") else self._version()
+            ver = self._bump() if key in ("q:all", "xpq", "rbx:ev", "adv:gq") else self._version()
             return _j({"ok": True, "ver": ver})
+        if op == "putnx":
+            # put only if the key is free. The Durable Object runs one request at a time, so two claims can never both win.
+            if self._get(key) is not None:
+                return _j({"ok": True, "created": False})
+            self._put(key, msg.get("value"), msg.get("ttl"))
+            return _j({"ok": True, "created": True})
         if op == "delete":
             self.ctx.storage.kv.delete(key)
             return _j({"ok": True})

@@ -262,6 +262,7 @@ async function mountNav(active) {
         h('a', { href: '/updates' }, 'Updates', h('small', {}, 'New features and fixes')),
         h('a', { href: '/docs' }, 'Docs', h('small', {}, 'Guides, terms and policies')))),
     h('a', { href: '/dashboard', class: active === 'dashboard' ? 'active' : '' }, 'Dashboard'),
+    site && site.advent && site.advent.on && site.advent.day <= 26 ? h('a', { href: '/advent', class: active === 'advent' ? 'active' : '' }, '🎁 Advent') : null,
     me && me.beta && me.beta.support ? h('a', { href: '/support', class: active === 'support' ? 'active' : '' }, 'Support') : null);
 
   const themed = window.rexLayout && window.rexLayout.nav[document.documentElement.getAttribute('data-theme')];
