@@ -1,5 +1,7 @@
 """Draws the advent calendar pictures (original art, Pillow). Run: python3 tools/make_advent_art.py"""
-import math, os, random
+import math, os, random, sys
+sys.path.insert(0, os.path.dirname(__file__))
+import advent_tree as T
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "public", "img", "advent")
@@ -101,14 +103,39 @@ def glyph(d, kind, cx, cy, s, tier):
         d.polygon([(cx - s, cy + s * .5), (cx - s * .9, cy - s * .6), (cx - s * .4, cy), (cx, cy - s * .8), (cx + s * .4, cy), (cx + s * .9, cy - s * .6), (cx + s, cy + s * .5)], fill=G)
         for x in (-.55, 0, .55):
             d.ellipse([cx + s * x - s * .1, cy + s * .15, cx + s * x + s * .1, cy + s * .35], fill=(230, 60, 80))
+    elif kind == "reindeer":
+        d.ellipse([cx - s * .5, cy - s * .35, cx + s * .5, cy + s * .75], fill=(150, 96, 52))
+        for sg in (-1, 1):
+            d.line([(cx + sg * s * .3, cy - s * .3), (cx + sg * s * .55, cy - s * .8), (cx + sg * s * .95, cy - s * 1.0)], fill=(120, 76, 40), width=int(s * .1))
+            d.line([(cx + sg * s * .55, cy - s * .8), (cx + sg * s * .8, cy - s * .55)], fill=(120, 76, 40), width=int(s * .08))
+            d.ellipse([cx + sg * s * .22 - s * .07, cy + s * .05, cx + sg * s * .22 + s * .07, cy + s * .19], fill=(30, 20, 10))
+        d.ellipse([cx - s * .16, cy + s * .35, cx + s * .16, cy + s * .67], fill=(230, 50, 70))
+    elif kind == "snowman":
+        d.ellipse([cx - s * .6, cy + s * .1, cx + s * .6, cy + s * 1.0], fill=W)
+        d.ellipse([cx - s * .42, cy - s * .55, cx + s * .42, cy + s * .25], fill=W)
+        d.rectangle([cx - s * .35, cy - s * .85, cx + s * .35, cy - s * .55], fill=(40, 40, 50))
+        d.rectangle([cx - s * .5, cy - s * .6, cx + s * .5, cy - s * .5], fill=(40, 40, 50))
+        d.polygon([(cx, cy - s * .2), (cx + s * .45, cy - s * .12), (cx, cy - s * .05)], fill=(255, 140, 40))
+        for sg in (-1, 1):
+            d.ellipse([cx + sg * s * .17 - 4, cy - s * .36 - 4, cx + sg * s * .17 + 4, cy - s * .36 + 4], fill=(30, 30, 40))
+    elif kind == "cocoa":
+        d.rounded_rectangle([cx - s * .6, cy - s * .35, cx + s * .5, cy + s * .7], radius=int(s * .2), fill=W)
+        d.arc([cx + s * .3, cy - s * .15, cx + s * .85, cy + s * .45], 270, 90, fill=W, width=int(s * .12))
+        d.ellipse([cx - s * .55, cy - s * .4, cx + s * .45, cy - s * .15], fill=(110, 62, 34))
+        for i in range(3):
+            d.arc([cx - s * .4 + i * s * .3, cy - s * 1.0, cx - s * .2 + i * s * .3, cy - s * .5], 90, 270, fill=(255, 255, 255, 160), width=int(s * .07))
+    elif kind == "letter":
+        d.rounded_rectangle([cx - s * .9, cy - s * .55, cx + s * .9, cy + s * .6], radius=int(s * .1), fill=(250, 244, 228))
+        d.polygon([(cx - s * .9, cy - s * .55), (cx, cy + s * .15), (cx + s * .9, cy - s * .55)], fill=(232, 222, 196))
+        d.ellipse([cx - s * .17, cy - s * .05, cx + s * .17, cy + s * .29], fill=(200, 36, 56))
     elif kind == "lifetime":
         star(d, cx, cy, s * 1.05, G, 8, .5)
         d.text((cx, cy - s * .02), "∞", font=F(int(s * 1.3)), fill=(150, 40, 70), anchor="mm")
 
 
 KIND = {"sticker_snow": "snow", "sticker_candy": "candy", "sticker_gift": "gift", "tag_snowflake": "tag", "tag_elf": "tag", "tag_star": "tag", "tag_santa": "tag", "tag_legend": "crown",
-        "tag_gift": "gift", "lifetime_ultra": "lifetime"}
-PRIZES = [("sticker_snow", "common", "SNOWFLAKE STICKER"), ("sticker_candy", "common", "CANDY CANE STICKER"), ("sticker_gift", "common", "GIFT STICKER"), ("tag_snowflake", "common", "SNOWFLAKE TAG"),
+        "tag_gift": "gift", "lifetime_ultra": "lifetime", "sticker_reindeer": "reindeer", "sticker_snowman": "snowman", "sticker_cocoa": "cocoa", "letter_santa": "letter", "tag_reindeer": "reindeer", "tag_snowman": "snowman"}
+PRIZES = [("sticker_reindeer", "common", "REINDEER STICKER"), ("sticker_snowman", "common", "SNOWMAN STICKER"), ("sticker_cocoa", "common", "HOT COCOA STICKER"), ("letter_santa", "common", "LETTER FROM SANTA"), ("tag_reindeer", "uncommon", "REINDEER TAG"), ("tag_snowman", "rare", "SNOWMAN KING TAG"), ("role_7", "uncommon", "FESTIVE ROLE 7D"), ("sticker_snow", "common", "SNOWFLAKE STICKER"), ("sticker_candy", "common", "CANDY CANE STICKER"), ("sticker_gift", "common", "GIFT STICKER"), ("tag_snowflake", "common", "SNOWFLAKE TAG"),
           ("acct_premium_1", "common", "ACCOUNT PREMIUM 1D"), ("tag_elf", "uncommon", "ELF TAG"), ("acct_premium_2", "uncommon", "ACCOUNT PREMIUM 2D"), ("branding_3", "uncommon", "BRANDING 3D"),
           ("srv_premium_1", "uncommon", "SERVER PREMIUM 1D"), ("role_7", "uncommon", "CUSTOM ROLE 7D"), ("tag_star", "rare", "GOLDEN STAR TAG"), ("acct_premium_7", "rare", "ACCOUNT PREMIUM 7D"),
           ("srv_premium_7", "rare", "SERVER PREMIUM 7D"), ("branding_14", "rare", "BRANDING 14D"), ("role_14", "rare", "CUSTOM ROLE 14D"), ("tag_santa", "epic", "SANTA'S HELPER TAG"),
@@ -164,51 +191,70 @@ def prize(pid, tier, label):
     im.save(os.path.join(OUT, pid + ".png"), optimize=True)
 
 
-def day_img(n, locked=False):
-    W, H = 640, 360
-    im = grad(W, H, (14, 38, 70), (8, 20, 40))
-    snow(im, 70, n)
+CR = "/usr/share/fonts/truetype/google-fonts/ofl/crimsontext/CrimsonText-SemiBold.ttf"
+FIRA = "/usr/share/fonts/truetype/google-fonts/ofl/firasans/FiraSans-SemiBold.ttf"
+CRI = "/usr/share/fonts/truetype/google-fonts/ofl/crimsontext/CrimsonText-SemiBoldItalic.ttf"
+
+
+def rex_logo(size, hat=True):
+    lg = Image.open(os.path.join(OUT, "..", "rex-logo.png")).convert("RGBA").resize((size, size), Image.LANCZOS)
+    mask = Image.new("L", (size, size), 0)
+    ImageDraw.Draw(mask).ellipse([0, 0, size - 1, size - 1], fill=255)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(lg, (0, 0), mask)
+    if hat:                                     # a Santa hat on Rex
+        big = Image.new("RGBA", (int(size * 1.3), int(size * 1.3)), (0, 0, 0, 0))
+        big.paste(out, (int(size * .15), int(size * .3)))
+        d = ImageDraw.Draw(big)
+        s = size
+        o = s * .27
+        d.polygon([(s * .27, s * .62 - o), (s * .66, s * .08 - o * .2), (s * 1.0, s * .55 - o), (s * 1.06, s * .70 - o), (s * .24, s * .70 - o)], fill=(206, 32, 52))
+        d.polygon([(s * .27, s * .62 - o), (s * .66, s * .08 - o * .2), (s * .52, s * .55 - o)], fill=(232, 70, 84))
+        d.rounded_rectangle([s * .16, s * .60 - o, s * 1.12, s * .80 - o], radius=int(s * .1), fill=(250, 250, 252))
+        d.ellipse([s * .60, s * .0, s * .80, s * .20], fill=(250, 250, 252))
+        return big
+    return out
+
+
+def day_img(n):
+    W, H = 900, 780
+    im = T.night(W, H, seed=n)
+    slots = T.draw_tree(im, W / 2, H * .90, H * .06, seed=5)
     d = ImageDraw.Draw(im, "RGBA")
-    d.polygon([(0, H), (0, 300), (160, 270), (330, 300), (500, 262), (W, 296), (W, H)], fill=(235, 245, 255))
-    tree(d, 140, 235, 120)
-    tree(d, 520, 245, 100, (25, 120, 60))
-    for k in range(25):                           # progress lights
-        x = 40 + k * (W - 80) / 24
-        c = (255, 215, 90) if k < n else (90, 105, 135)
-        d.ellipse([x - 5, 28 - 5 + 8 * math.sin(k), x + 5, 28 + 5 + 8 * math.sin(k)], fill=c)
-    d.text((W / 2, 130), "DAY", font=F(34), fill=(160, 200, 255), anchor="mm")
-    d.text((W / 2, 215), str(n), font=F(140), fill=(255, 255, 255), anchor="mm")
-    d.text((W / 2, 305), "%d / 25 DOORS" % n, font=F(22), fill=(255, 215, 90), anchor="mm")
+    f = ImageFont.truetype(FIRA, 21)
+    for (x, y), k in zip(slots, T.ORDER):
+        T.door(d, x, y, k, "open" if k < n else "today" if k == n else "closed", 52 if k == n else 46, f)
+    d.text((40, 36), "DAY %d" % n, font=ImageFont.truetype(CR, 56), fill=(245, 240, 226))
+    d.text((40, 96), "of 25", font=ImageFont.truetype(CRI, 30), fill=(217, 180, 95))
     im.save(os.path.join(OUT, "day-%02d.png" % n), optimize=True)
 
 
 def banner():
-    W, H = 1200, 400
-    im = grad(W, H, (150, 25, 50), (60, 10, 30))
-    snow(im, 160, 5)
+    W, H = 1200, 420
+    im = T.night(W, H, seed=21)
+    T.draw_tree(im, W * .90, H * .97, H * .02, seed=8, light_scale=1.1)
+    T.draw_tree(im, W * .10, H * .97, H * .10, seed=9, baubles=True)
     d = ImageDraw.Draw(im, "RGBA")
-    for i in range(0, W, 60):
-        d.polygon([(i, 0), (i + 30, 0), (i + 15, 26)], fill=(255, 255, 255, 40))
-    tree(d, 150, 270, 190)
-    tree(d, 1050, 280, 170, (25, 120, 60))
-    for k, x in enumerate(range(60, W, 80)):
-        d.ellipse([x - 7, 24 - 7 + 8 * math.sin(k), x + 7, 24 + 7 + 8 * math.sin(k)], fill=[(255, 215, 90), (90, 200, 255), (255, 120, 150)][k % 3])
-    d.text((W / 2, 150), "REX ADVENT CALENDAR", font=F(74), fill=(255, 255, 255), anchor="mm")
-    d.text((W / 2, 235), "25 DAYS OF PRIZES", font=F(36), fill=(255, 215, 90), anchor="mm")
-    d.text((W / 2, 300), "One door a day • same prize on the website and Discord", font=F(26), fill=(255, 225, 230), anchor="mm")
+    # gold rules like the site's Midwinter theme
+    logo = rex_logo(108)
+    im.paste(logo, (W // 2 - logo.width // 2, 4), logo)
+    d.text((W / 2, 188), "Rex Advent Calendar", font=ImageFont.truetype(CR, 78), fill=(245, 240, 226), anchor="mm")
+    d.line([(400, 242), (800, 242)], fill=(217, 180, 95, 170), width=2)
+    d.text((W / 2, 285), "twenty-five doors, one prize a day", font=ImageFont.truetype(CRI, 36), fill=(233, 207, 140), anchor="mm")
+    d.text((W / 2, 340), "WEBSITE + DISCORD  \u2022  ONE CLAIM PER DAY", font=ImageFont.truetype(FIRA, 19), fill=(186, 198, 184), anchor="mm")
     im.save(os.path.join(OUT, "banner.png"), optimize=True)
 
 
 def merry():
     W, H = 1200, 630
-    im = grad(W, H, (12, 40, 40), (6, 18, 24))
-    snow(im, 220, 9)
+    im = T.night(W, H, seed=30)
+    T.draw_tree(im, W * .16, H * .96, H * .22, seed=4)
+    T.draw_tree(im, W * .84, H * .96, H * .22, seed=6)
     d = ImageDraw.Draw(im, "RGBA")
-    d.ellipse([W / 2 - 330, H / 2 - 330, W / 2 + 330, H / 2 + 330], fill=(255, 215, 90, 28))
-    tree(d, 160, 400, 230)
-    tree(d, 1040, 410, 210, (25, 120, 60))
-    d.text((W / 2, 150), "MERRY CHRISTMAS", font=F(92), fill=(255, 255, 255), anchor="mm")
-    d.text((W / 2, 235), "from Rex", font=F(44), fill=(255, 215, 90), anchor="mm")
+    logo = rex_logo(150)
+    im.paste(logo, (W // 2 - logo.width // 2, 40), logo)
+    d.text((W / 2, 300), "Merry Christmas", font=ImageFont.truetype(CR, 116), fill=(245, 240, 226), anchor="mm")
+    d.text((W / 2, 385), "from all of us at Rex", font=ImageFont.truetype(CRI, 48), fill=(233, 207, 140), anchor="mm")
     im.save(os.path.join(OUT, "merry-christmas.png"), optimize=True)
 
 

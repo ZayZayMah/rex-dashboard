@@ -54,7 +54,7 @@ FONTS = {
 }
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 URL = re.compile(r"^https?://[^\s<>\"']{4,480}$")
-VARIABLES = ("name", "first_name", "dashboard_url", "site_url", "unsubscribe_url", "unsubscribe_link", "logo_url", "support_url", "date", "server", "code")
+VARIABLES = ("name", "first_name", "dashboard_url", "site_url", "unsubscribe_url", "unsubscribe_link", "logo_url", "support_url", "date", "server", "code", "boost_tier", "boost_count", "boost_txn", "boost_date", "boost_expires", "boost_server", "boost_user", "boost_status")
 
 
 def _rgb(hx):

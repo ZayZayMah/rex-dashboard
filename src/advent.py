@@ -29,8 +29,8 @@ OFFICIAL = "1550512979655794760"
 END_DAY = 26                 # day 26 = the Merry Christmas card
 TTL = 120 * 86400
 TIER_ORDER = ["common", "uncommon", "rare", "epic", "legendary", "mythic"]
-W_DAY1 = {"common": 64.0, "uncommon": 25.0, "rare": 8.0, "epic": 2.6, "legendary": 0.4}
-W_DAY25 = {"common": 28.0, "uncommon": 27.0, "rare": 24.0, "epic": 15.0, "legendary": 6.0}
+W_DAY1 = {"common": 46.0, "uncommon": 31.0, "rare": 14.0, "epic": 6.5, "legendary": 2.5}
+W_DAY25 = {"common": 14.0, "uncommon": 24.0, "rare": 30.0, "epic": 21.0, "legendary": 11.0}
 LIFETIME_DAY1 = 10000        # 1 in 10,000 on day 1
 LIFETIME_DAY25 = 5000        # 1 in 5,000 on Christmas day
 
@@ -44,37 +44,43 @@ PRIZES = [
     _p("sticker_snow", "Snowflake sticker", "common", "sticker", None, "A collectible sticker for your profile collection."),
     _p("sticker_candy", "Candy cane sticker", "common", "sticker", None, "A collectible sticker for your profile collection."),
     _p("sticker_gift", "Gift sticker", "common", "sticker", None, "A collectible sticker for your profile collection."),
-    _p("tag_snowflake", "Snowflake profile tag (3 days)", "common", "tag", 3, "A ❄️ tag next to your name on your Rex profile for 3 days.", "❄️ Snowflake"),
-    _p("acct_premium_1", "Account Premium (1 day)", "common", "acct_premium", 1, "Rex Premium on your whole account for 1 day."),
+    _p("sticker_reindeer", "Reindeer sticker", "common", "sticker", None, "A collectible sticker for your profile collection."),
+    _p("sticker_snowman", "Snowman sticker", "common", "sticker", None, "A collectible sticker for your profile collection."),
+    _p("sticker_cocoa", "Hot cocoa sticker", "common", "sticker", None, "A collectible sticker for your profile collection."),
+    _p("letter_santa", "A letter from Santa", "common", "letter", None, "Rex sends you a personal letter from Santa in your DMs."),
+    _p("tag_snowflake", "Snowflake profile tag (3 days)", "common", "tag", 3, "A \u2744\ufe0f tag next to your name on your Rex profile for 3 days. Rex also gives you a matching role in the official server.", "\u2744\ufe0f Snowflake"),
+    _p("acct_premium_1", "Account Premium (1 day)", "common", "acct_premium", 1, "Rex Premium on your whole account, and every server you own, for 1 day."),
     # uncommon
-    _p("tag_elf", "Elf profile tag (7 days)", "uncommon", "tag", 7, "A \U0001f9dd tag next to your name on your Rex profile for 7 days.", "\U0001f9dd Elf"),
-    _p("acct_premium_2", "Account Premium (2 days)", "uncommon", "acct_premium", 2, "Rex Premium on your whole account for 2 days."),
+    _p("tag_elf", "Elf profile tag (7 days)", "uncommon", "tag", 7, "A \U0001f9dd tag on your Rex profile for 7 days, plus a matching role in the official server.", "\U0001f9dd Elf"),
+    _p("tag_reindeer", "Reindeer profile tag (7 days)", "uncommon", "tag", 7, "A \U0001f98c tag on your Rex profile for 7 days, plus a matching role in the official server.", "\U0001f98c Reindeer"),
+    _p("acct_premium_2", "Account Premium (2 days)", "uncommon", "acct_premium", 2, "Rex Premium on your whole account, and every server you own, for 2 days."),
     _p("branding_3", "Personalised Bot Branding (3 days)", "uncommon", "branding", 3, "Give Rex its own nickname, status and picture in one server of your choice for 3 days."),
     _p("srv_premium_1", "Server Premium (1 day)", "uncommon", "srv_premium", 1, "Rex Premium for one server of your choice for 1 day."),
-    _p("role_7", "Custom role (7 days)", "uncommon", "role", 7, "A custom coloured role for you in one server of your choice for 7 days."),
+    _p("role_7", "Festive role (7 days)", "uncommon", "role", 7, "Rex creates a festive role for you in the official server and gives it to you for 7 days."),
     # rare
-    _p("tag_star", "Golden Star profile tag (14 days)", "rare", "tag", 14, "A ⭐ tag next to your name on your Rex profile for 14 days.", "⭐ Golden Star"),
-    _p("acct_premium_7", "Account Premium (7 days)", "rare", "acct_premium", 7, "Rex Premium on your whole account for a week."),
+    _p("tag_star", "Golden Star profile tag (14 days)", "rare", "tag", 14, "A \u2b50 tag on your Rex profile for 14 days, plus a matching role in the official server.", "\u2b50 Golden Star"),
+    _p("tag_snowman", "Snowman King profile tag (14 days)", "rare", "tag", 14, "A \u26c4 tag on your Rex profile for 14 days, plus a matching role in the official server.", "\u26c4 Snowman King"),
+    _p("acct_premium_7", "Account Premium (7 days)", "rare", "acct_premium", 7, "Rex Premium on your whole account, and every server you own, for a week."),
     _p("srv_premium_7", "Server Premium (7 days)", "rare", "srv_premium", 7, "Rex Premium for one server of your choice for a week."),
     _p("branding_14", "Personalised Bot Branding (14 days)", "rare", "branding", 14, "Give Rex its own nickname, status and picture in one server of your choice for 14 days."),
-    _p("role_14", "Custom role (14 days)", "rare", "role", 14, "A custom coloured role for you in one server of your choice for 14 days."),
+    _p("role_14", "Festive role (14 days)", "rare", "role", 14, "Rex creates a festive role for you in the official server and gives it to you for 14 days."),
     # epic
-    _p("tag_santa", "Santa's Helper profile tag (30 days)", "epic", "tag", 30, "A \U0001f385 tag next to your name on your Rex profile for 30 days.", "\U0001f385 Santa's Helper"),
-    _p("acct_premium_14", "Account Premium (14 days)", "epic", "acct_premium", 14, "Rex Premium on your whole account for 14 days."),
+    _p("tag_santa", "Santa's Helper profile tag (30 days)", "epic", "tag", 30, "A \U0001f385 tag on your Rex profile for 30 days, plus a matching role in the official server.", "\U0001f385 Santa's Helper"),
+    _p("acct_premium_14", "Account Premium (14 days)", "epic", "acct_premium", 14, "Rex Premium on your whole account, and every server you own, for 14 days."),
     _p("srv_premium_14", "Server Premium (14 days)", "epic", "srv_premium", 14, "Rex Premium for one server of your choice for 14 days."),
     _p("srv_ultra_3", "Server Ultra trial (3 days)", "epic", "srv_ultra", 3, "Rex Ultra for one server of your choice for 3 days."),
     _p("branding_30", "Personalised Bot Branding (30 days)", "epic", "branding", 30, "Give Rex its own nickname, status and picture in one server of your choice for 30 days."),
-    _p("role_30", "Custom role (30 days)", "epic", "role", 30, "A custom coloured role for you in one server of your choice for 30 days."),
+    _p("role_30", "Festive role (30 days)", "epic", "role", 30, "Rex creates a festive role for you in the official server and gives it to you for 30 days."),
     # legendary
     _p("srv_ultra_7", "Server Ultra trial (7 days)", "legendary", "srv_ultra", 7, "Rex Ultra for one server of your choice for a week."),
     _p("srv_ultra_14", "Server Ultra trial (14 days)", "legendary", "srv_ultra", 14, "Rex Ultra for one server of your choice for 14 days."),
-    _p("acct_premium_30", "Account Premium (30 days)", "legendary", "acct_premium", 30, "Rex Premium on your whole account for a month."),
-    _p("tag_legend", "Rex Legend profile tag (forever)", "legendary", "tag", None, "A \U0001f451 tag next to your name on your Rex profile that never expires.", "\U0001f451 Rex Legend", True),
+    _p("acct_premium_30", "Account Premium (30 days)", "legendary", "acct_premium", 30, "Rex Premium on your whole account, and every server you own, for a month."),
+    _p("tag_legend", "Rex Legend profile tag (forever)", "legendary", "tag", None, "A \U0001f451 tag on your Rex profile that never expires, plus a Rex Legend role in the official server.", "\U0001f451 Rex Legend", True),
     # mythic
     _p("lifetime_ultra", "Free Lifetime Ultra", "mythic", "lifetime_ultra", None, "Rex Ultra forever on every server you own, including servers you add later.", None, True),
 ]
 BY_ID = {p["id"]: p for p in PRIZES}
-NEEDS_SERVER = ("srv_premium", "srv_ultra", "branding", "role")
+NEEDS_SERVER = ("srv_premium", "srv_ultra", "branding")
 
 
 def _now():
@@ -239,6 +245,9 @@ async def claim(w, uid, name, src, test=False):
     gid_id = "%s-%d" % (uid, day)
     if prize["kind"] == "tag":
         _add_tag(rec, prize["id"], prize["label"], prize["days"])
+        await _queue_grant(w, {"id": gid_id + "-role", "uid": uid, "kind": "role", "gid": OFFICIAL, "days": prize["days"], "label": prize["label"], "day": day, "prize": prize["id"], "t": _now()})
+    elif prize["kind"] == "role":
+        await _queue_grant(w, {"id": gid_id + "-role", "uid": uid, "kind": "role", "gid": OFFICIAL, "days": prize["days"], "label": "", "day": day, "prize": prize["id"], "t": _now()})
     elif prize["kind"] == "sticker":
         rec["stickers"][prize["id"]] = rec["stickers"].get(prize["id"], 0) + 1
     elif prize["kind"] == "acct_premium":
@@ -248,6 +257,8 @@ async def claim(w, uid, name, src, test=False):
         await _queue_grant(w, {"id": gid_id, "uid": uid, "kind": "lifetime_ultra", "day": day, "prize": prize["id"], "t": _now()})
     await w.store.put("adv:u:" + uid, rec, TTL)
     await _bump_stats(w, prize, day, new_user)
+    if src == "web":      # the bot DMs the prize (with a server dropdown when one is needed). A Discord claim is DM'd by the bot itself.
+        await _queue_grant(w, {"id": gid_id + "-n", "uid": uid, "kind": "notify", "day": day, "prize": prize["id"], "p": pub(prize), "needs": prize["kind"] in NEEDS_SERVER, "name": rec.get("name") or "", "t": _now()})
     return {"ok": True, "already": False, "claim": _claim_view(day, claim_rec), "state": st}
 
 
@@ -285,6 +296,8 @@ async def apply(w, uid, day, gid, from_bot=False):
     prize = BY_ID[claim_rec["p"]]
     if not SNOWFLAKE.match(str(gid)):
         return {"ok": False, "error": "Pick a server first."}
+    if not await w.store.put_nx("adv:x:%s:%d" % (uid, day), {"c": "apply"}, TTL):
+        return {"ok": False, "error": "You already chose what to do with this prize."}
     claim_rec["st"], claim_rec["gid"] = "queued", str(gid)
     await w.store.put(key, claim_rec, TTL)
     rec = await _user(w, uid)
@@ -301,6 +314,8 @@ async def exchange(w, uid, day):
     claim_rec = await w.store.get(key)
     if not claim_rec or claim_rec.get("st") != "pending":
         return {"ok": False, "error": "There is nothing to swap for that day."}
+    if not await w.store.put_nx("adv:x:%s:%d" % (uid, day), {"c": "swap"}, TTL):
+        return {"ok": False, "error": "You already chose what to do with this prize."}
     rec = await _user(w, uid)
     _add_tag(rec, "tag_gift", "\U0001f381 Gift Giver", 30)
     claim_rec["st"] = "exchanged"
@@ -314,6 +329,7 @@ async def exchange(w, uid, day):
 async def undo(w, uid, day):
     """Owner testing helper: forget a claim so the same account can open the door again."""
     await w.store.delete("adv:c:%s:%d" % (uid, day))
+    await w.store.delete("adv:x:%s:%d" % (uid, day))
     rec = await _user(w, uid)
     rec["claims"].pop(str(day), None)
     await w.store.put("adv:u:" + uid, rec, TTL)
@@ -496,7 +512,10 @@ async def _bot_route(w, request, tail, method):
             q = [g for g in (await w.store.get("adv:gq") or []) if g["id"] not in ids]
             await w.store.put("adv:gq", q, 30 * 86400)
             for gid_, res in (body.get("results") or {}).items():
-                uid_, _, day_ = str(gid_).partition("-")
+                parts = str(gid_).split("-")
+                if len(parts) != 2:
+                    continue
+                uid_, day_ = parts
                 key = "adv:c:%s:%s" % (uid_, day_)
                 c = await w.store.get(key)
                 if c and isinstance(res, dict):
@@ -536,6 +555,11 @@ def _guarded(fn, name):
             return await fn(*a, **k)
         except HttpError:
             raise
+        except (ValueError, TypeError, KeyError, AttributeError) as err:
+            if name != "bot_route":
+                raise HttpError(400, "bad_request", "That request was not valid.")
+            print("advent %s bad input:" % name, type(err).__name__, str(err)[:200])
+            raise HttpError(400, "bad_request", "That request was not valid.")
         except Exception as err:
             print("advent %s crashed:" % name, type(err).__name__, str(err)[:300])
             raise HttpError(500, "advent_error", "Advent error in %s: %s: %s" % (name, type(err).__name__, str(err)[:160]))

@@ -487,6 +487,58 @@ async def owner_route(w, request, url, path, method, session):
     raise err(404, "not_found", "Not found.")
 
 
+def _boost_design():
+    def T(i, y, h, text, size=15, bold=False, color="", align="left", x=40, wd=520):
+        return {"id": i, "t": "text", "d": {"x": x, "y": y, "w": wd, "h": h}, "text": text, "size": size, "bold": bold, "color": color, "align": align}
+    return {"v": 1, "w": 600, "bg": "#050a14", "page": "#0a1222", "color": "#eaf1ff", "link": "#5aa9ff", "radius": 22, "outer": 20, "dark": "off",
+            "pre": "Your Rex boost receipt {boost_txn}", "font": "arial", "els": [
+        {"id": "logo", "t": "image", "d": {"x": 250, "y": 32, "w": 100, "h": 100}, "src": "{logo_url}", "alt": "Rex", "fit": "auto"},
+        T("h1", 148, 44, "Thanks for boosting, {boost_user}!", 26, True, "#ffffff", "center"),
+        T("sub", 198, 44, "Your {boost_tier} reward is active on {boost_server}.", 16, False, "#9fb2d4", "center"),
+        {"id": "card", "t": "rect", "d": {"x": 40, "y": 258, "w": 520, "h": 214}, "bg": "#101b33", "radius": 16},
+        T("k1", 276, 24, "Receipt", 12, True, "#5aa9ff", "left", 64, 470),
+        T("r1", 304, 150, "Transaction: {boost_txn}\nTier: {boost_tier}\nBoosts: {boost_count}\nServer: {boost_server}\nBoosted on: {boost_date}\nExpires: {boost_expires}\nStatus: {boost_status}", 15, False, "#eaf1ff", "left", 64, 470),
+        T("note", 492, 64, "If a boost is refunded or removed, the reward ends with it. Questions? We are happy to help.", 13, False, "#9fb2d4", "center"),
+        {"id": "btn", "t": "button", "d": {"x": 190, "y": 572, "w": 220, "h": 48}, "label": "Open the Dashboard", "url": "{dashboard_url}", "radius": 12},
+        T("foot", 650, 40, "[Unsubscribe]({unsubscribe_link})", 12, False, "#6f819f", "center")]}
+
+
+async def ensure_boost_template(w):
+    """Creates the default boost receipt email once. After that, the owner's edits (or turning it off) are left alone."""
+    if await w.store.get("email:tpl:boost_receipt") is not None:
+        return
+    idx = await w.store.get("email:tpls") or []
+    if len(idx) >= MAX_TPLS:
+        return
+    tpl = {"id": "boost_receipt", "name": "Boost receipt", "subject": "Your Rex boost receipt ({boost_txn})", "design": _mail.clean_design(_boost_design()), "send_to": "target",
+           "send_when": "boost_receipt", "when_at": "now", "at_time": "09:00", "enabled": True, "updated": H("now")(), "sent": 0}
+    await w.store.put("email:tpl:boost_receipt", tpl)
+    idx.insert(0, _tpl_row(tpl))
+    await w.store.put("email:tpls", idx)
+
+
+async def boost_receipt_route(w, url, body):
+    """/api/bot/boost/receipt: the bot sends the details of one boost reward plus the email the person typed. One email per transaction."""
+    jr = H("json_response")
+    if not isinstance(body, dict):
+        raise H("HttpError")(400, "bad_request", "Expected an object.")
+    uid = str(body.get("uid") or "")
+    email = str(body.get("email") or "").strip()[:254]
+    txn = re.sub(r"[^A-Za-z0-9\-]", "", str(body.get("txn") or ""))[:30]
+    if not re.match(r"^\d{5,25}$", uid) or not EMAIL_RE.match(email) or not txn:
+        raise H("HttpError")(400, "bad_request", "That doesn't look like a valid email.")
+    if not await w.store.put_nx("boost:mail:" + txn, 1, ttl=60 * 60 * 24 * 90):
+        return jr({"ok": False, "reason": "already_sent"})
+    cs = H("clean_str")
+    extra = {"boost_tier": cs(body.get("tier"), 20), "boost_count": cs(body.get("boosts"), 4), "boost_txn": txn, "boost_date": cs(body.get("date"), 40),
+             "boost_expires": cs(body.get("expires"), 40), "boost_server": cs(body.get("server"), 100), "boost_user": cs(body.get("user"), 60),
+             "boost_status": cs(body.get("status"), 20) or "Active", "server": cs(body.get("server"), 100)}
+    name = cs(body.get("user"), 60)
+    await ensure_boost_template(w)
+    await fire(w, "boost_receipt", uid, url, extra, {"e": email, "n": name, "ep": {}})
+    return jr({"ok": True})
+
+
 async def bot_route(w, tail, method, body):
     """/api/bot/support/..."""
     jr = H("json_response")
@@ -758,6 +810,7 @@ EVENTS = {
     "support_closed": "When a support chat is closed",
     "server_blacklisted": "When a server they own is blacklisted",
     "server_unblacklisted": "When a server they own is unblacklisted",
+    "boost_receipt": "When someone asks for an email receipt after boosting the Rex server",
 }
 SEND_AT = {"now": "Immediately", "time": "At a set time of day (UTC)", "online": "When they are next on the dashboard"}
 MAX_TPLS = 30
@@ -790,7 +843,8 @@ def eligible(u, send_to):
 def _vars(w, origin, key, name, extra=None):
     v = {"name": name or "there", "dashboard_url": origin + "/dashboard", "site_url": origin, "unsubscribe_url": _unsub_url(w, origin, key) if key else "#",
          "unsubscribe_link": _prefs_url(w, origin, key) if key else origin + "/", "logo_url": origin + "/img/rex-logo.png", "support_url": origin + "/support",
-         "date": time.strftime("%B %d, %Y", time.gmtime()), "server": "", "code": ""}
+         "date": time.strftime("%B %d, %Y", time.gmtime()), "server": "", "code": "",
+         "boost_tier": "", "boost_count": "", "boost_txn": "", "boost_date": "", "boost_expires": "", "boost_server": "", "boost_user": "", "boost_status": ""}
     v.update(extra or {})
     return v
 
@@ -798,6 +852,8 @@ def _vars(w, origin, key, name, extra=None):
 CODE_TIERS = ("premium", "priority", "ultra")
 CODE_DURATIONS = ("1 day", "7 days", "30 days", "90 days", "1 year", "lifetime")
 SAMPLE_CODE = "REX-PREMIUM-SAMPLE-NOT-REAL"
+SAMPLE_BOOST = {"boost_tier": "Priority", "boost_count": "2", "boost_txn": "BST-7K2M9QX4", "boost_date": "December 5, 2026", "boost_expires": "January 4, 2027",
+                "boost_server": "My Cool Server", "boost_user": "ZayZayMah", "boost_status": "Active"}
 
 
 def _clean_code_cfg(c):
@@ -1245,7 +1301,7 @@ async def _inbox_reply(w, g, tid, body, origin):
             design = _mail.clean_design(body.get("design"))
         except ValueError as ex:
             raise err(400, "bad_design", str(ex))
-        v = _vars(w, origin, None, to_p["name"] if to_p["name"] != to_p["addr"] else "there")
+        v = _vars(w, origin, None, to_p["name"] if to_p["name"] != to_p["addr"] else "there", SAMPLE_BOOST)
         doc, text = _mail.render(design, v, subject)
         raw = build_reply_mime(g["addr"], to_p["addr"], subject, text, doc, mid, refs)
     else:
@@ -1459,7 +1515,7 @@ async def owner_email_route(w, request, url, path, method, session):
         except ValueError as ex:
             raise err(400, "bad_design", str(ex))
         who = session["user"]["name"]
-        v = _vars(w, origin, session["user"]["id"], who, {"code": SAMPLE_CODE})
+        v = _vars(w, origin, session["user"]["id"], who, {"code": SAMPLE_CODE, **SAMPLE_BOOST})
         doc, text = _mail.render(design, v, H("clean_str")(body.get("subject"), 150), force_dark=bool(body.get("dark")))
         tok = secrets.token_urlsafe(18)
         await w.store.put("email:pv:" + tok, {"html": doc}, ttl=600)

@@ -1,6 +1,12 @@
 'use strict';
 /* Shared helpers: safe DOM builder, API client, icons, navigation, site config (theme + maintenance), toasts. */
 
+/* Self-XSS warning: nobody legitimate asks you to paste code here. */
+try {
+  console.log('%cStop!', 'color:#e8334a;font:700 44px sans-serif;text-shadow:1px 1px #000');
+  console.log('%cThis is a browser feature for developers. If someone told you to paste something here to get a prize, unlock a feature, or "fix" your account, it is a scam and it can take over your Discord account and servers. Rex never asks for this.', 'font:600 15px sans-serif');
+} catch (e) { /* ignore */ }
+
 const REX = { me: null, csrf: null, site: null, support: 'https://discord.gg/rexsupport', blocked: false };
 
 /** Build DOM safely (text is never parsed as HTML). */
@@ -163,7 +169,7 @@ function mountFooter() {
     h('div', { class: 'foot-links' },
       h('a', { href: '/about' }, 'About'), h('a', { href: '/commands' }, 'Commands'), h('a', { href: '/premium' }, 'Premium'),
       h('a', { href: '/live' }, 'Live stats'), h('a', { href: '/updates' }, 'Updates'), h('a', { href: '/welcome' }, 'Guide'), h('a', { href: '/docs' }, 'Docs'), h('a', { href: '/dashboard' }, 'Dashboard')),
-    h('span', { class: 'small' }, 'Not affiliated with Discord Inc.')));
+    h('div', { class: 'small foot-legal' }, h('div', {}, 'Not affiliated with Discord Inc.'), h('div', { class: 'tos-note' }, 'By signing in you agree to our ', h('a', { href: '/docs/terms' }, 'Terms'), ' and ', h('a', { href: '/docs/privacy' }, 'Privacy Policy'), '.'))));
 }
 
 const ABOUT_KEYS = ['about', 'commands', 'premium', 'live', 'docs', 'updates', 'welcome'];
@@ -429,4 +435,15 @@ function redeemWidget(guilds, fixedGid, onDone) {
   window.addEventListener('unhandledrejection', (e) => crashed(e.reason && e.reason.message));
   window.addEventListener('error', (e) => crashed(e.message));
   setTimeout(() => crashed('Still loading after 25 seconds.'), 25000);
+})();
+
+
+/* A tiny agreement line under every big "Log in" button (the footer carries it everywhere else). */
+(function () {
+  const mark = () => document.querySelectorAll('a[href="/auth/login"].btn:not(.sm):not([data-tos])').forEach((el) => {
+    el.dataset.tos = '1';
+    el.insertAdjacentElement('afterend', h('small', { class: 'tos-note tos-under' }, 'By signing in you agree to our ', h('a', { href: '/docs/terms' }, 'Terms'), '.'));
+  });
+  new MutationObserver(mark).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', mark);
 })();

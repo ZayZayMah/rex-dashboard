@@ -1796,6 +1796,8 @@ class Default(WorkerEntrypoint):
         if tail == ["updates"] and method == "POST":
             import updates
             return await updates.bot_route(self, urlparse(request.url), await self.read_json(request, 128 * 1024))
+        if tail == ["boost", "receipt"] and method == "POST":
+            return await features.boost_receipt_route(self, urlparse(request.url), await self.read_json(request, 16 * 1024))
         if tail[:1] == ["support"] and method == "POST":
             return await features.bot_route(self, tail[1:], method, await self.read_json(request, 64 * 1024))
         if tail == ["ownertools"] and method == "POST":
