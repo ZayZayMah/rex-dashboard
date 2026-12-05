@@ -16,8 +16,8 @@
   if (B.support && B.support !== 'off') LEAVES.push(['support', 'Support', 'support']);
   if (B.email && B.email !== 'off') LEAVES.push(['inbox', 'Inbox', 'mail'], ['email', 'Email', 'mail']);
   if (B.pages && B.pages !== 'off') LEAVES.push(['pages', 'Pages', 'content']);
-  LEAVES.push(['advent', 'Advent', 'content'], ['updates', 'Updates', 'content'], ['welcome', 'Welcome guide', 'content'], ['audit', 'Audit', 'system'], ['health', 'Health', 'system']);
-  const GROUP_NAMES = { tools: 'Tools', website: 'Website', people: 'Servers & users', support: 'Support', mail: 'Mail', content: 'Pages & updates', system: 'Audit & health' };
+  LEAVES.push(['transactions', 'Transactions', 'money'], ['advent', 'Advent', 'content'], ['updates', 'Updates', 'content'], ['welcome', 'Welcome guide', 'content'], ['audit', 'Audit', 'system'], ['health', 'Health', 'system']);
+  const GROUP_NAMES = { tools: 'Tools', website: 'Website', people: 'Servers & users', support: 'Support', mail: 'Mail', content: 'Pages & updates', system: 'Audit & health', money: 'Transactions' };
   const TABS = LEAVES;
   const groupOf = (id) => (LEAVES.find((l) => l[0] === id) || [])[2];
   let tab = (location.hash || '#tools').slice(1);
@@ -502,6 +502,40 @@
         h('p', { class: 'small muted', style: 'margin:0' }, 'Post the Discord message with /messages → Advent calendar (official server, owners only).')));
   }
 
+  async function transactionsTab() {
+    const d = await api('/api/owner/boosts');
+    const NAME = { premium: 'Premium', priority: 'Priority', ultra: 'Ultra' }, RANK = { premium: 1, priority: 2, ultra: 3 };
+    const fmt = (iso) => { const t = Date.parse(iso || ''); return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : 'n/a'; };
+    const give = async (t, tier) => {
+      if (!await rexDialog.confirm('Give ' + (t.name || t.uid) + ' ' + NAME[tier] + ' forever?', 'Their boost ' + t.id + (t.gname ? ' on ' + t.gname : '') + ' gets ' + NAME[tier] + ' with no end date. It stays even if the boost is refunded. Rex applies it within a minute.', 'Give it')) return;
+      try { await api('/api/owner/boosts', { method: 'POST', body: { op: 'upgrade', id: t.id, tier } }); toast('Queued. Rex applies it shortly.', 'ok'); render(); } catch (e) { toast(e.message, 'bad'); }
+    };
+    const q = h('input', { type: 'search', placeholder: 'Search name, id or server', style: 'max-width:280px' });
+    const list = h('div', { class: 'stack' });
+    const draw = () => {
+      const needle = q.value.trim().toLowerCase();
+      const rows = d.rows.filter((t) => !needle || [t.id, t.name, t.uid, t.gname].join(' ').toLowerCase().includes(needle));
+      list.replaceChildren(...(rows.length ? rows.map((t) => {
+        const queued = d.queued.includes(t.id);
+        const better = ['premium', 'priority', 'ultra'].filter((x) => RANK[x] > RANK[t.tier]);
+        return h('div', { class: 'frame stack', style: 'gap:6px' },
+          h('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+            h('b', {}, NAME[t.tier] + ' · ' + t.boosts + ' boost' + (t.boosts > 1 ? 's' : '')), h('span', { class: 'badge' }, t.status),
+            t.permanent ? h('span', { class: 'badge tier-ultra' }, 'Forever') : null, queued ? h('span', { class: 'badge warn' }, 'Upgrade queued') : null,
+            h('span', { class: 'muted small' }, t.id)),
+          h('div', { class: 'small' }, (t.name || 'Unknown') + ' (' + t.uid + ')' + (t.gname ? ' · server: ' + t.gname : ' · server not chosen yet')),
+          h('div', { class: 'muted small' }, 'Boosted ' + fmt(t.at) + ' · ' + (t.permanent ? 'never expires' : 'expires ' + fmt(t.exp)) + (t.emailed ? ' · receipt emailed' : '') + (t.warned ? ' · 3-day reminder sent' : '') + (t.merged_from && t.merged_from.length ? ' · merged from ' + t.merged_from.join(', ') : '')),
+          (t.history && t.history.length) ? h('div', { class: 'muted small' }, t.history.slice(-4).map((x) => fmt(x.t) + ': ' + x.e).join(' | ')) : null,
+          better.length && !queued ? h('div', { class: 'row-b' }, h('span', { class: 'small muted' }, 'Give a better tier forever:'), ...better.map((x) => h('button', { class: 'btn ghost sm', type: 'button', onclick: () => give(t, x) }, NAME[x]))) : null);
+      }) : [h('p', { class: 'muted' }, d.rows.length ? 'Nothing matches that search.' : 'No boosts yet. They appear here as soon as someone boosts the official server.')]));
+    };
+    q.addEventListener('input', draw); draw();
+    return h('div', { class: 'stack' },
+      h('div', { class: 'frame stack' }, h('h3', { style: 'margin:0' }, 'Transactions'),
+        h('p', { class: 'muted small', style: 'margin:0' }, 'Every boost reward is recorded here (newest first). Payments will be recorded here too later. Email addresses are never shown or stored on the website.'), q),
+      list);
+  }
+
   async function developersTab() {
     const d = await api('/api/owner/developers');
     const ops = async (uid, op) => { try { await api('/api/owner/developers', { method: 'POST', body: { uid, op } }); toast('Done', 'ok'); render(); } catch (e) { toast(e.message, 'bad'); } };
@@ -750,6 +784,7 @@
       else if (tab === 'welcome') node = await welcomeTab();
       else if (tab === 'developers') node = await developersTab();
       else if (tab === 'advent') node = await adventTab();
+      else if (tab === 'transactions') node = await transactionsTab();
       else if (tab === 'audit') node = await auditTab();
       else node = await healthTab();
       pane.replaceChildren(node);
