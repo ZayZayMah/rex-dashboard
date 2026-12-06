@@ -1,5 +1,5 @@
 title: Terms of Service
-updated: 31 October 2026
+updated: 5 December 2026
 summary: The agreement between you and the Rex team for using Rex.
 ---
 > **Please read carefully.** By adding Rex to a server, signing in to the Dashboard or otherwise using Rex, you agree to these Terms. If you do not agree, do not use Rex.
@@ -31,6 +31,9 @@ You are responsible for your account, your server's configuration and the action
 
 ## 6. Tiers, codes and payments
 Rex offers Free, Premium, Priority and Ultra tiers. Features differ by tier and may change. Paid terms, prices, renewals, cancellation and refunds are set out in [Plans and Billing](/docs/plans) and in the terms shown when you purchase. You must not exploit or bypass redemption codes, transfers or other access controls.
+
+### Rewards, boosts and promotions
+Rex may give rewards such as Premium, Priority or Ultra for boosting the official Rex server or through events like the Advent calendar. Rewards: have no cash value and cannot be sold or exchanged; last for the period stated (for example 30 days) and apply to one server you choose unless stated otherwise; end automatically if the boost or payment behind them is removed, refunded or charged back; and may be withheld, removed or reversed if we reasonably believe they were obtained by abuse (for example multiple accounts, automation, bypassing the human check or exploiting a bug). We may change or end a reward programme at any time, but we will not remove a reward that has already started before it ends unless one of these reasons applies. Boosting is a Discord feature governed by Discord's terms and refunds for boosts are handled by Discord.
 
 ## 7. Your content and our materials
 You keep ownership of content you submit. You give us a limited, worldwide, non-exclusive licence to host, process and display it only as needed to run the Service and the features you use. You confirm you have the rights to do so.

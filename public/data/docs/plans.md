@@ -1,5 +1,5 @@
 title: Plans and Billing
-updated: 31 October 2026
+updated: 5 December 2026
 summary: Free, Premium, Priority and Ultra, plus codes, trials, transfers and the billing terms that apply.
 ---
 ## 1. The four tiers
@@ -43,6 +43,9 @@ Any paid tier will state its price, billing period, renewal terms and cancellati
 - Refunds are handled case by case by the Rex team through the Support Server.
 
 Nothing in this page limits consumer rights that apply to you by law and cannot be excluded, including any statutory right to cancel or to a remedy for faulty digital content.
+
+## 6A. Boost rewards
+Boosting the **official Rex server** gives a reward: **1 boost = Premium**, **2 boosts at once = Priority**, **3 boosts at once = Ultra**. Each lasts **30 days on one server you choose**. Rex messages you, checks that you are human, lets you choose the server, and sends a receipt, which you can also get by email. About 3 days before it ends, Rex reminds you; if it ends, the paid features go back to default and your saved settings return when you get that tier again. If a boost or its payment is refunded or removed, the reward ends with it. Two single boosts by the same person close together may be counted as one transaction by the Rex team. The team can also give a boost a better tier permanently. Boost rewards apply to the official server only.
 
 ## 7. Restricting access
 We may restrict or remove tier features when an entitlement expires, when a code or payment is reversed or found fraudulent, or for security or abuse reasons, as set out in the [Terms of Service](/docs/terms). Disputes are handled through the Support Server.

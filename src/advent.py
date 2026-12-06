@@ -242,7 +242,7 @@ async def claim(w, uid, name, src, test=False):
     rec.setdefault("won", [])
     if prize["once"]:
         rec["won"].append(prize["id"])
-    gid_id = "%s-%d" % (uid, day)
+    gid_id = "%s-%d-%d" % (uid, day, _now())      # unique per claim, so clearing a claim and opening the door again gets a fresh DM and prize (the bot remembers finished grant ids)
     if prize["kind"] == "tag":
         _add_tag(rec, prize["id"], prize["label"], prize["days"])
         await _queue_grant(w, {"id": gid_id + "-role", "uid": uid, "kind": "role", "gid": OFFICIAL, "days": prize["days"], "label": prize["label"], "day": day, "prize": prize["id"], "t": _now()})
@@ -513,9 +513,9 @@ async def _bot_route(w, request, tail, method):
             await w.store.put("adv:gq", q, 30 * 86400)
             for gid_, res in (body.get("results") or {}).items():
                 parts = str(gid_).split("-")
-                if len(parts) != 2:
+                if not (len(parts) == 2 or (len(parts) == 3 and parts[2].isdigit())):      # "uid-day" (old) or "uid-day-claimtime"
                     continue
-                uid_, day_ = parts
+                uid_, day_ = parts[0], parts[1]
                 key = "adv:c:%s:%s" % (uid_, day_)
                 c = await w.store.get(key)
                 if c and isinstance(res, dict):

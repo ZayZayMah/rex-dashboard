@@ -1,5 +1,5 @@
 title: Rules and Community Guidelines
-updated: 31 October 2026
+updated: 5 December 2026
 summary: The conduct rules for using Rex and Rex community spaces.
 ---
 ## 1. Introduction and scope
@@ -27,6 +27,8 @@ You must not:
 - abuse bot features in a way that disrupts others or the service.
 
 Respect Discord's rate limits.
+
+Do not abuse rewards: no multiple accounts to claim the same prize, no bots or scripts to open Advent doors or bypass the human check, and no trading or selling rewards. Abuse can lead to rewards being removed.
 
 ## 5. No exploits or unauthorised access
 You must not attempt to compromise Rex, its Dashboard, hosting or data. This includes exploiting vulnerabilities, accessing other people's accounts or data, interfering with operations, using stolen credentials or tokens, or deliberately abusing bugs for unfair benefit. Report vulnerabilities privately under the [Security Policy](/docs/security).
