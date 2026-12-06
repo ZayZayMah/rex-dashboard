@@ -37,6 +37,7 @@ import apply
 import roblox
 import advent
 import boosts
+import providers
 from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
@@ -299,6 +300,9 @@ class Store:
             return int((await self.hub_call({"op": "get", "key": "_"})).get("ver") or 0)
         except Exception:
             return 0
+
+
+providers.STORE_FACTORY = lambda env: Store(getattr(env, "REX_KV", None), getattr(env, "HUB", None))   # lets the AI router remember provider cooldowns
 
 
 def highest_tier(tiers):

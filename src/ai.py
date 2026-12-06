@@ -1,5 +1,6 @@
 """
-Rex AI, run entirely on Cloudflare Workers AI (free plan: 10,000 "neurons" a day, shared by everything).
+Rex AI. Free providers (see providers.py, e.g. Groq) are tried first; Cloudflare Workers AI (free plan: 10,000 "neurons" a day) is the backup and
+the only one that reads pictures. A provider that has hit its limit is skipped instantly until it resets.
 
 The Discord bot (on Ryft) and the website chat page both call handle(). Nothing here needs a paid API:
   * text      -> an open chat model on Workers AI (first free one that answers)
@@ -17,6 +18,8 @@ import json
 import re
 import time
 from urllib.parse import quote, unquote, urlparse, parse_qs
+
+import providers
 
 TEXT_MODELS = ["@cf/google/gemma-4-26b-a4b-it", "@cf/mistralai/mistral-small-3.1-24b-instruct", "@cf/meta/llama-3.1-8b-instruct"]
 VISION_MODEL = "@cf/meta/llama-3.2-11b-vision-instruct"
@@ -185,7 +188,8 @@ async def handle(worker, req):
     env = worker.env
     if str(worker.cfg("AI_DISABLED", "")).strip() in ("1", "true", "yes"):
         return {"ok": False, "reason": "disabled", "message": "The AI is switched off right now."}
-    if getattr(env, "AI", None) is None:
+    has_keys = any(providers._key(env, p) for p in providers.PROVIDERS)
+    if getattr(env, "AI", None) is None and not has_keys:
         return {"ok": False, "reason": "no_binding", "message": "The AI isn't switched on for the website yet (the `AI` binding is missing)."}
     q = str(req.get("question") or "").strip()
     if not q and not req.get("images") and not req.get("audio"):
@@ -206,7 +210,8 @@ async def handle(worker, req):
     uc, gc = int(await store.get(uk) or 0), int(await store.get(gk) or 0)
     reset = secs_to_reset()
     wait = f"{reset // 3600}h {reset % 3600 // 60}m"
-    if float(day.get("n", 0)) >= day_cap:
+    cf_ok = getattr(env, "AI", None) is not None and float(day.get("n", 0)) < day_cap      # Cloudflare's own free neurons left today
+    if not cf_ok and not await providers.any_ready(env):
         return {"ok": False, "reason": "budget", "message": f"I've used all my free brainpower for today across every server. I recharge in about {wait}."}
     if user_cap and uc >= user_cap:
         return {"ok": False, "reason": "user_limit", "message": f"You've used your {user_cap} AI replies for today. It resets in about {wait}."}
@@ -236,7 +241,7 @@ async def handle(worker, req):
         return res.to_py() if hasattr(res, "to_py") else res
 
     # ---- audio -> text
-    for au in (req.get("audio") or [])[:1]:
+    for au in (req.get("audio") or [])[:1] if cf_ok else []:
         try:
             if not safe_url(au):
                 continue
@@ -331,7 +336,7 @@ async def handle(worker, req):
                     continue
                 raise
 
-    if image:
+    if image and cf_ok:
         try:
             res = await vision()
             answer = clean_answer(extract_text(res))
@@ -341,6 +346,11 @@ async def handle(worker, req):
             err = str(e)[:120]
             notes.append("Picture reading failed, so I'm answering without looking at it.")
     if not answer:
+        r = await providers.chat(env, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}], MAX_OUT, 0.6)
+        if r:
+            answer = clean_answer(r["text"])
+            used_model = r["id"]
+    if not answer and cf_ok:
         for model in TEXT_MODELS:
             if model in bad:
                 continue
@@ -371,8 +381,9 @@ async def handle(worker, req):
 
 async def usage(worker):
     day = await worker.store.get("ai:day:" + day_key()) or {"n": 0, "r": 0}
+    rows = await providers.status(worker.env)
     return {"used": round(float(day.get("n", 0)) / 10000, 3), "replies": int(day.get("r", 0)), "resets_in": secs_to_reset(),
-            "ready": getattr(worker.env, "AI", None) is not None}
+            "ready": getattr(worker.env, "AI", None) is not None or any(r["ready"] for r in rows), "providers": rows}
 
 
 # =========================================================== small yes/no jobs for Ultra AI automod
@@ -400,6 +411,12 @@ async def run_json(env, msgs, max_tokens, temperature=0.2):
     from pyodide.ffi import to_js
     spent, last = 0.0, ""
     prompt_text = "".join(str(m.get("content", "")) for m in msgs)
+    r = await providers.chat(env, msgs, max_tokens, temperature, json_mode=True)
+    if r:
+        j = first_json(r["text"])
+        if isinstance(j, dict):
+            return j, 0.0, r["text"]
+        last = (r["text"] or "(empty answer)")[:200]
     for model in TEXT_MODELS:
         for json_mode in (True, False):
             body = {"messages": msgs, "max_completion_tokens": max_tokens, "max_tokens": max_tokens, "temperature": temperature}
