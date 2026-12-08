@@ -1037,15 +1037,16 @@ def kb_context(texts, extra=None, n=3):
     return out
 
 
-def ai_turn_after(f, human, last_user):
+def ai_turn_after(f, human, last_user, yes="", no=""):
     """Update the flow after an AI reply. The script does not advance (the AI answered instead); when the AI thinks a person is needed
-    we go to the normal 'open a ticket?' offer so the person still has to agree to it."""
+    we go to the normal 'open a ticket?' offer so the person still has to agree to it. The AI words the question itself, so the two buttons use the
+    labels it gave (they have to fit its question), falling back to the standard ones."""
     f["good"] = max(f.get("good", 0), 1)
     d = f["data"]
     if human:
         if not d.get("_sum"):
             _add_sum(d, "What they said", last_user)
         f["step"] = "offer"
-        return [OPEN_T, NO_T], "offer"
+        return [(yes or OPEN_T[0], OPEN_T[1]), (no or "Not right now", NO_T[1])], "offer"
     p = _step_prompt(f)
     return list(p["chips"]), f["step"]
