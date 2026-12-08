@@ -72,6 +72,9 @@ async def _save(w, c):
     if len(c["msgs"]) > MAX_MSGS:
         c["msgs"] = c["msgs"][-MAX_MSGS:]
     dl = _delete_at(c)
+    if c.get("draft"):         # opened but nothing typed yet: not a started chat, so it stays out of the owner list and quietly expires
+        await w.store.put("sup:" + c["id"], c, ttl=DAY)
+        return
     await w.store.put("sup:" + c["id"], c, ttl=(max(120, int(dl - H("now")())) if dl else None))
     idx = await w.store.get("sup:idx") or []
     idx = [r for r in idx if r["id"] != c["id"]]
@@ -222,7 +225,7 @@ async def route(w, request, url, path, method, session):
     await w.require_beta("support", session)
 
     if tail == [] and method == "GET":
-        convs = [{k: c.get(k) for k in ("id", "type", "status", "updated", "created")} | {"label": c.get("label") or _sys_label(c)} for c in await _user_chats(w, uid) if not c.get("hidden")]
+        convs = [{k: c.get(k) for k in ("id", "type", "status", "updated", "created")} | {"label": c.get("label") or _sys_label(c)} for c in await _user_chats(w, uid) if not c.get("hidden") and not c.get("draft")]
         convs.sort(key=lambda r: -r["updated"])
         fb = [r for r in convs if r["type"] == "feedback"][:1]
         convs = [r for r in convs if r["type"] != "feedback"]
@@ -242,8 +245,8 @@ async def route(w, request, url, path, method, session):
         return jr({"ok": True, "ai_only": on})
     if tail == ["new"] and method == "POST":
         w.check_mutation(request, url, session)
-        if H("rate_limited")("supnew:" + uid, 6, 3600):
-            raise err(429, "slow_down", "That's a lot of new chats. Please wait a bit.")
+        if H("rate_limited")("supdraft:" + uid, 40, 3600):
+            raise err(429, "slow_down", "Please wait a bit before opening more chats.")
         if await _cool(w, uid):
             raise err(429, "cooldown", "Support chat is paused for you right now. Please try again later.")
         body = await w.read_json(request, 512)
@@ -253,12 +256,22 @@ async def route(w, request, url, path, method, session):
             have = next((x for x in mine if x.get("type") == "feedback"), None)
             if have:                      # one permanent feedback chat per person
                 return jr(_public(have))
-        elif len([x for x in mine if x.get("type") != "feedback"]) >= MAX_CHATS:
-            raise err(429, "limit", "You have reached the limit of %d support chats. Delete a closed one (it can take a while to free up) or reopen an existing chat." % MAX_CHATS)
+        else:
+            # Picking a type does not start a chat (it could be a mis-tap). It makes a draft that only becomes a real chat when the person types a message.
+            draft = next((x for x in mine if x.get("draft") and x.get("type") == typ and x["status"] == "open"), None)
+            if draft:
+                return jr(_public(draft))
+            for old in [x for x in mine if x.get("draft")]:
+                await w.store.delete("sup:" + old["id"])
+            mine = [x for x in mine if not x.get("draft")]
+            if len([x for x in mine if x.get("type") != "feedback"]) >= MAX_CHATS:
+                raise err(429, "limit", "You have reached the limit of %d support chats. Delete a closed one (it can take a while to free up) or reopen an existing chat." % MAX_CHATS)
         start = helper.begin(typ, session["user"]["name"], _theme(body), w.invite_url())
         c = {"id": secrets.token_hex(6), "uid": uid, "name": session["user"]["name"], "avatar": session["user"].get("avatar_url") or "", "type": typ, "status": "open", "phase": "bot",
              "created": H("now")(), "updated": H("now")(), "msgs": [_msg("b", t) for t in start["say"]], "flow": start["flow"], "chips": [list(x) for x in start["chips"]]}
         c["label"] = "Always open" if typ == "feedback" else ""
+        if typ != "feedback":
+            c["draft"] = True
         await _save(w, c)
         ids = await w.store.get("sup:u:" + uid) or []
         await w.store.put("sup:u:" + uid, [c["id"]] + ids)
@@ -292,6 +305,13 @@ async def route(w, request, url, path, method, session):
                 c["msgs"].append(_msg("u", text))
             else:
                 raise err(400, "bad_request", "Write a message first.")
+            if c.get("draft") and text and not choice:         # the first typed message is what starts the chat
+                if H("rate_limited")("supnew:" + uid, 6, 3600):
+                    raise err(429, "slow_down", "That's a lot of new chats. Please wait a bit.")
+                if len([x for x in await _user_chats(w, uid) if x.get("type") != "feedback" and not x.get("draft")]) >= MAX_CHATS:
+                    raise err(429, "limit", "You have reached the limit of %d support chats. Delete a closed one (it can take a while to free up) or reopen an existing chat." % MAX_CHATS)
+                c.pop("draft", None)
+                c["created"] = H("now")()
             if phase == "opening":
                 raise err(400, "busy", "Rex is opening your ticket. One moment.")
             if phase in WAITING:
@@ -317,24 +337,44 @@ async def route(w, request, url, path, method, session):
             prev_bot = next((m["x"] for m in reversed(c["msgs"][:-1]) if m.get("f") == "b"), "")
             turn = helper.reply(c, text, choice, extra_kb, _theme(body))
             say_lines, chips_out, step_out = turn["say"], turn["chips"], turn["step"]
-            # The premade replies stay in charge. The AI only steps in when the person seems to be saying "you got it wrong" (or the owner turned on AI-only for themselves).
+            # The premade replies stay in charge. The AI steps in when the person seems to be saying "you got it wrong", when they ask for a person
+            # (the AI decides if that is warranted), when they answer the ticket offer with more than yes/no, or when the owner turned on AI-only for themselves.
+            asked_human = bool(text and not choice and (helper._kind(helper._n(text)) == "human" or helper.HUMAN.search(helper._n(text))))
+            if asked_human:
+                c["human_asks"] = c.get("human_asks", 0) + 1
+            attempts = max(c.get("ai_n", 0), int(c["flow"].get("good", 0)))
             if (text and not choice and not turn["action"] and c.get("type") in ("help", "bug", "premium")
                     and not helper.MILD.search(text) and not helper.SEVERE.search(text)):
                 ai_only = bool(w.owner_mode(session)) and bool(await w.store.get("supai:" + uid))
                 why = "the owner chose AI-only replies" if ai_only else helper.wrong_signal(text, prev_bot, (say_lines or [""])[0], same_step=(step_out == before_step))
+                if not why and asked_human:
+                    why = "the person asked for a human"
+                if not why and before_step in ("offer", "confirm") and len(text.split()) >= 3 and helper.meaningful(text):
+                    why = "the person answered the ticket offer with their own words"
                 if why and c.get("ai_n", 0) < (60 if ai_only else 6) and not H("rate_limited")("supai:" + uid, 60 if ai_only else 12, 3600):
                     try:
                         import ai as _ai
                         tr = [{"who": "Person" if m.get("f") == "u" else "Rex", "text": m.get("x")} for m in c["msgs"] if m.get("f") in ("u", "b")][-10:]
                         r = await _ai.support_reply(w, {"type": c.get("type"), "name": c.get("name", "").split(" ")[0], "why": why, "transcript": tr,
+                                                        "asked_human": asked_human, "human_asks": c.get("human_asks", 0), "attempts": attempts,
                                                         "kb": helper.kb_context([m["text"] for m in tr if m["who"] == "Person"][-3:][::-1] + [text], extra_kb)})
                     except Exception:
                         r = {"ok": False}
                     if r.get("ok"):
                         c["flow"]["data"], c["flow"]["step"] = before_data, before_step      # the AI answered, so the script does not move on
-                        chips_out, step_out = helper.ai_turn_after(c["flow"], bool(r.get("human")), text)
-                        say_lines = [r["say"]] + (helper._step_prompt(c["flow"])["say"] if r.get("human") else [])
+                        human = bool(r.get("human"))
+                        if human and asked_human and attempts < 1 and c.get("human_asks", 0) < 3:
+                            human = False            # asking for a person is not enough: Rex tries first
+                            r["say"] = "I'd like to try to sort this out with you first. What's going wrong? Tell me what you see or what you tried, and if I can't fix it I'll offer to open a ticket."
+                        chips_out, step_out = helper.ai_turn_after(c["flow"], human, text, r.get("yes", ""), r.get("no", ""))
+                        say_lines = [r["say"]]            # when a person is needed the AI's own words already ask about the ticket
                         c["ai_n"] = c.get("ai_n", 0) + 1
+                    elif asked_human and step_out in ("offer", "confirm") and before_step not in ("offer", "confirm") and attempts < 1 and c.get("human_asks", 0) < 3:
+                        # no AI available: do not hand over on the first request
+                        c["flow"]["data"], c["flow"]["step"] = before_data, before_step
+                        p = helper._step_prompt(c["flow"])
+                        say_lines = ["I'd like to try to help first. Tell me what's going wrong, and if I can't solve it I'll offer to open a ticket."]
+                        chips_out, step_out = list(p["chips"]), before_step
             for line in say_lines:
                 c["msgs"].append(_msg("b", line))
             c["chips"] = [list(x) for x in chips_out]
