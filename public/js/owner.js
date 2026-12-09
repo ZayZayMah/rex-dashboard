@@ -12,7 +12,7 @@
 
   const B = (me.beta || {});
   /* Tabs are grouped so the top row stays short: a group shows its own row of sub-tabs underneath. */
-  const LEAVES = [['tools', 'Tools', 'tools'], ['website', 'Website', 'website'], ['servers', 'Servers', 'people'], ['users', 'Users', 'people'], ['developers', 'Developers', 'people']];
+  const LEAVES = [['tools', 'Tools', 'tools'], ['website', 'Website', 'website'], ['servers', 'Servers', 'people'], ['users', 'Users', 'people'], ['restrictions', 'Website bans', 'people'], ['developers', 'Developers', 'people']];
   if (B.support && B.support !== 'off') LEAVES.push(['support', 'Support', 'support']);
   if (B.email && B.email !== 'off') LEAVES.push(['inbox', 'Inbox', 'mail'], ['email', 'Email', 'mail']);
   if (B.pages && B.pages !== 'off') LEAVES.push(['pages', 'Pages', 'content']);
@@ -502,6 +502,39 @@
         h('p', { class: 'small muted', style: 'margin:0' }, 'Post the Discord message with /messages → Advent calendar (official server, owners only).')));
   }
 
+  /* ---- website bans and automatic restrictions */
+  async function restrictionsTab() {
+    const box = h('div', { class: 'stack' }), list = h('div', { class: 'stack' });
+    const uid = h('input', { placeholder: 'Discord user ID', inputmode: 'numeric', maxlength: 25 });
+    const name = h('input', { placeholder: 'Name (for your own notes)', maxlength: 60 });
+    const reason = h('input', { placeholder: 'Reason (the person sees this)', maxlength: 300 });
+    const days = h('input', { type: 'number', min: 0, max: 3650, value: 0, 'aria-label': 'Days (0 = until staff lift it)' });
+    const appeal = h('input', { type: 'checkbox' });
+    const say = (m, k) => toast(m, k);
+    async function post(body) { try { await api('/api/owner/restrictions', { method: 'POST', body }); await load(); } catch (e) { say(e.message, 'bad'); } }
+    const when = (t) => (t ? new Date(t * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'no end');
+    async function load() {
+      const d = await api('/api/owner/restrictions');
+      list.replaceChildren(...(d.items.length ? d.items.map((r) => h('div', { class: 'well stack' },
+        h('div', {}, h('b', {}, '#' + r.id), ' ', r.kind === 'site_ban' ? 'Website ban' : 'Automatic restriction', ' \u00b7 ', r.scope === 'connection' ? 'a connection' : (r.name || '') + ' (' + r.uid + ')', ' \u00b7 ', r.live ? 'ACTIVE' : r.status),
+        h('div', { class: 'muted small' }, r.reason, ' \u00b7 by ', r.by || 'Rex', ' \u00b7 ', when(r.at), ' \u2192 ', when(r.until), ' \u00b7 ', r.review === 'final' ? 'decision finalised' : 'under review', ' \u00b7 ', r.appeal ? 'can be appealed' : 'cannot be appealed'),
+        r.live ? h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+          h('button', { class: 'btn sm', type: 'button', onclick: async () => { if (await rexDialog.confirm('Lift #' + r.id + '?', 'They can use the website again straight away.', 'Lift')) post({ op: 'lift', id: r.id }); } }, 'Lift'),
+          r.review !== 'final' ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => post({ op: 'final', id: r.id }) }, 'Finalise decision') : null,
+          r.scope !== 'connection' ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => post({ op: 'appeal', id: r.id, on: !r.appeal }) }, r.appeal ? 'Make not appealable' : 'Allow appeal') : null,
+          h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { const v = prompt('Extend for how many days from now?', '7'); if (v) post({ op: 'extend', id: r.id, days: Number(v) }); } }, 'Extend')) : null))
+        : [h('p', { class: 'muted' }, 'Nothing here yet. Automatic restrictions from attacks show up here too.')]));
+    }
+    box.append(h('div', { class: 'well stack' }, h('h3', {}, 'Ban someone from the website'),
+      h('p', { class: 'muted small' }, 'They are sent to /restricted on every page and can only log out. This is separate from bot blacklists. Automatic restrictions (attacks) appear below and run out by themselves unless you extend them.'),
+      field('Discord user ID', uid), field('Name', name), field('Reason', reason), field('Days (0 = until you lift it)', days),
+      h('label', { class: 'row', style: 'gap:8px;align-items:center' }, appeal, 'They can appeal this (otherwise it says it cannot be appealed)'),
+      h('button', { class: 'btn danger', type: 'button', onclick: async () => { if (!(await rexDialog.confirm('Ban this account from the website?', 'They will see your reason and punishment ID.', 'Ban', true))) return; await post({ op: 'ban', uid: uid.value.trim(), name: name.value, reason: reason.value, days: Number(days.value) || 0, appeal: appeal.checked }); uid.value = reason.value = ''; } }, 'Ban from website')),
+      h('h3', {}, 'Website bans and restrictions'), list);
+    await load();
+    return box;
+  }
+
   async function transactionsTab() {
     const d = await api('/api/owner/boosts');
     const NAME = { premium: 'Premium', priority: 'Priority', ultra: 'Ultra' }, RANK = { premium: 1, priority: 2, ultra: 3 };
@@ -782,6 +815,7 @@
       else if (tab === 'pages') node = await pagesTab();
       else if (tab === 'updates') node = await updatesTab();
       else if (tab === 'welcome') node = await welcomeTab();
+      else if (tab === 'restrictions') node = await restrictionsTab();
       else if (tab === 'developers') node = await developersTab();
       else if (tab === 'advent') node = await adventTab();
       else if (tab === 'transactions') node = await transactionsTab();

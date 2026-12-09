@@ -1169,3 +1169,13 @@ html.app-mode .tab-sheet { align-content: start; }
 .rb-track { height: 10px; background: var(--plate2); border-radius: 6px; overflow: hidden; } .rb-track i { display: block; height: 100%; background: linear-gradient(90deg, var(--volt), var(--arc)); border-radius: 6px; }
 .rb input[type=range] { width: 100%; accent-color: var(--volt); margin: 8px 0 2px; } .rb-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-bottom: 8px; }
 .rb-v { color: var(--ice); }
+
+/* /restricted: the only page a restricted account or connection can see */
+.restricted-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+.restricted-card { max-width: 520px; width: 100%; padding: 28px 24px; background: var(--plate); border: 1px solid var(--edge2); border-radius: 18px; text-align: center; display: grid; gap: 14px; }
+.restricted-icon { font-size: 40px; line-height: 1; }
+.restricted-card h1 { margin: 0; font-family: var(--display); font-size: 24px; color: var(--ice); }
+.restricted-reason { margin: 0; color: var(--ice); }
+.restricted-rows { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; padding: 12px 14px; background: var(--deep); border: 1px solid var(--edge); border-radius: 12px; text-align: left; font-size: 14px; }
+.restricted-rows dt { color: var(--steel); } .restricted-rows dd { margin: 0; color: var(--ice); word-break: break-word; }
+.restricted-note { margin: 0; color: var(--steel); font-size: 14px; }

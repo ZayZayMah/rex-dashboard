@@ -51,6 +51,7 @@ async function api(path, opts = {}) {
   let data = null;
   try { data = await res.json(); } catch (e) { /* not json */ }
   if (!res.ok) {
+    if (data && data.error === 'restricted' && location.pathname !== '/restricted') { location.replace('/restricted'); return new Promise(() => {}); }
     const err = new Error((data && data.message) || res.statusText || 'Request failed');
     err.status = res.status; err.code = data && data.error; err.data = data;
     throw err;

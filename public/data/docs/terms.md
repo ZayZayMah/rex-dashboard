@@ -1,5 +1,5 @@
 title: Terms of Service
-updated: 5 December 2026
+updated: 9 December 2026
 summary: The agreement between you and the Rex team for using Rex.
 ---
 > **Please read carefully.** By adding Rex to a server, signing in to the Dashboard or otherwise using Rex, you agree to these Terms. If you do not agree, do not use Rex.
@@ -48,6 +48,8 @@ The Service is provided as a third-party service on Discord and the web. We may 
 
 ## 10. Suspension and termination
 We may warn, restrict, suspend or end your access to all or part of the Service, remove Rex from a server or blacklist a server or account, with or without notice, if we reasonably believe you have breached these Terms or the Rules, put the Service, its users or us at risk, or where required by law. You may stop using the Service at any time by removing Rex from your server. Sections that by their nature should continue (including 7, 11, 12 and 14) survive termination. You can ask for a review of a restriction through the Support Server.
+
+**Website protection.** To keep the website working for everyone, we automatically detect abuse such as floods of requests, attempts to overload the website, or repeatedly ignoring rate limits. If that happens, the account (if you were signed in) and the connection (identified by a one-way hash of your IP address) are restricted for a limited time. A restricted account or connection can only see a notice page that explains why, shows a punishment ID and offers a log out button; every other page and action is blocked, and further activity on that page is rate limited. Automatic restrictions are reviewed by staff, the length grows if it is repeated, and they cannot be appealed: staff will make decisions accordingly. We may also ban an account from the website entirely, with a reason; when we do, we say whether it can be appealed. Attempting to attack, overload, scan or bypass the website's protections is a breach of these Terms and the Rules. Technical limits on external services (for example video or game platforms) apply per server so that one server cannot affect the others.
 
 ## 11. Disclaimers
 To the fullest extent permitted by law, the Service is provided "**as is**" and "**as available**", without warranties of any kind, whether express or implied, including fitness for a particular purpose, accuracy, reliability, non-infringement and uninterrupted availability. Documentation is general guidance and does not replace your own judgement or legal advice.

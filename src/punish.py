@@ -22,7 +22,7 @@ from schema import SNOWFLAKE, clean_str
 H = features.H
 ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 ID_RE = re.compile(r"^[A-Za-z0-9]{5}$")
-KINDS = {"case": "Moderation action", "global_warn": "Global warning", "server_blacklist": "Server blacklist", "user_blacklist": "Account blacklist", "site_timeout": "Website timeout"}
+KINDS = {"case": "Moderation action", "global_warn": "Global warning", "server_blacklist": "Server blacklist", "user_blacklist": "Account blacklist", "site_timeout": "Website timeout", "site_restrict": "Website restriction", "site_ban": "Website ban"}
 # kinds (and, for cases, actions) Rex may undo by itself when an appeal looks sincere. Bans, kicks and blacklists always go to staff.
 SMALL_CASE_ACTIONS = ("warn", "timeout", "mute", "note")
 IDX_MAX = 3000

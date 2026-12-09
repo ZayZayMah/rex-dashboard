@@ -1,5 +1,5 @@
 title: Privacy Policy
-updated: 5 December 2026
+updated: 9 December 2026
 summary: What information Rex handles, why, how long, and your rights.
 ---
 > This policy explains how personal data is handled when you use Rex, the Dashboard and the website. Rex is an independent third-party Discord bot and is not an official Discord product.
@@ -11,6 +11,7 @@ The Rex team (the operators of Rex) is the controller of personal data handled t
 | Category | Examples | Why |
 |---|---|---|
 | Discord account details | User ID, username, avatar, and your email address if you allow it when signing in | Identify you, show your profile, send emails you have not opted out of |
+| Website protection data | A one-way hash of your IP address (never the address itself), counters of recent requests, and records of restrictions and website bans with their punishment ID and reason | Detect attacks and protect the website for everyone |
 | Your servers | List of servers you can manage and your permissions in them (from Discord sign-in) | Show only the servers you can manage |
 | Server settings and content | Settings you save, welcome and leave messages, ticket setup, custom commands, levels and XP data | Provide the features you configure |
 | Moderation and logs | Server IDs, moderator and member IDs, actions and log entries the server enables | Run moderation and logging features |
@@ -51,6 +52,7 @@ We keep data only as long as needed for the purposes above:
 - **Website data tied to your account** stays until you delete it from your Profile or ask us to.
 - **Support chats:** closed chats are removed automatically **30 days** after closing unless we need to keep them for safety, abuse prevention or legal reasons. Deleting a chat from your own list hides it for you only; it is removed for everyone at the 30 day point.
 - **Sessions** expire automatically.
+- **Website protection data:** request counters are short-lived and kept in memory; restriction and website-ban records (with the hashed connection, not your IP address) are kept for up to 400 days so repeated abuse can be recognised and so decisions can be reviewed.
 - **Server data** is removed when Rex is removed from a server or the server's owner asks us to delete it.
 - Security, abuse-prevention and legal records may be kept longer where needed.
 
