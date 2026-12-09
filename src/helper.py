@@ -348,6 +348,11 @@ def _first(typ):
         return _turn(["What kind of problem is it?"], [("A command", "command"), ("The website / dashboard", "website"), ("Rex is offline", "offline"), ("Something else", "other")], "b_kind")
     if typ == "premium":
         return _turn(["What's going on with Premium?"], [("Redeem a code", "redeem"), ("My code isn't working", "badcode"), ("I paid but no Premium", "paid"), ("What does it include?", "info"), ("Something else", "other")], "p_issue")
+    return _turn(["Appeals here are for **Rex-related** punishments only (from Rex, the official server or this website). Do you have a **punishment ID**? It looks like `#aB3dE` and is in the message you were sent. Type it, or press one of your recent punishments below."],
+                 [("I don't have an ID", "noid")], "a_id")
+
+
+def _appeal_what():
     return _turn(["What would you like to appeal?"], [("Blacklist", "blacklist"), ("Server ban", "serverban"), ("A warning or mute", "warn"), ("Something else", "other")], "a_what")
 
 
@@ -464,7 +469,10 @@ def _step_prompt(f):
                 "p_server": _turn(["Which server is this for? The name or ID is fine."]),
                 "p_what": _turn(["What happened? For example the message you saw, or roughly when you paid."])}.get(s, _first(typ))
     if typ == "appeal":
-        return {"a_what": _first("appeal"),
+        return {"a_id": _first("appeal"),
+                "a_mismatch": _turn(["That punishment isn't linked to your account. Do you want to continue anyway? The team will be told."], [("Yes, continue", "yes"), ("No, enter another ID", "no")]),
+                "a_done": _turn(["Everything for this appeal is done. Start a new chat if you need anything else."]),
+                "a_what": _appeal_what(),
                 "a_scope": _turn(["Is it a **server** that's blacklisted, or your own **account**?"], [("My server", "server"), ("My account", "account")]),
                 "a_where": _turn(["Which server is this about? The name or ID is fine."]),
                 "a_when": _turn(["When did it happen, and what reason were you given (if any)?"]),
@@ -848,8 +856,17 @@ def _s_p_issue(f, typ, d, text, is_choice, choice, kind, extra_kb):
 
 
 # ---- appeal
+def _s_a_id(f, typ, d, text, is_choice, choice, kind, extra_kb):
+    """The server looks IDs up (it needs the database), so only 'I don't have an ID' reaches the script: that starts the older, ID-less appeal questions."""
+    if is_choice and choice == "noid":
+        f["step"] = "a_what"
+        _add_sum(d, "Punishment ID", "None given")
+        return _turn(["That's okay, I'll take the details instead."] + _appeal_what()["say"], _appeal_what()["chips"], "a_what")
+    return _again(f, "Type the ID (it looks like `#aB3dE`, upper and lower case matter) or press **I don't have an ID**.")
+
+
 def _s_a_what(f, typ, d, text, is_choice, choice, kind, extra_kb):
-    chips = _first("appeal")["chips"]
+    chips = _appeal_what()["chips"]
     if not is_choice:
         choice = _chip_match(text, chips) or ("blacklist" if re.search(r"black ?list", text, re.I) else "serverban" if re.search(r"\bban", text, re.I) else "warn" if re.search(r"warn|mute|timeout", text, re.I) else "other")
     d["what"] = choice
@@ -977,6 +994,7 @@ _STEPS = {
     "fb_start": lambda *a: _s_fb_start(*a), "fb_text": lambda *a: _s_fb_text(*a), "fb_check": lambda *a: _s_fb_check(*a), "fb_confirm": lambda *a: _s_fb_confirm(*a), "describe": _s_describe, "describe2": _s_describe2, "helpful": _s_helpful, "more": _s_more, "offer": _s_offer, "confirm": _s_confirm,
     "b_kind": _s_b_kind, "b_where": _text_step("b_what", "Where"), "b_what": _s_b_what, "b_freq": _s_b_freq,
     "p_issue": _s_p_issue, "p_server": _text_step("p_what", "Server", 1), "p_what": _p_what_done,
+    "a_id": _s_a_id, "a_mismatch": lambda f, *a: _again(f, "Please press one of the buttons."), "a_done": lambda f, *a: _turn(["Everything for this appeal is done. Start a new chat if you need anything else."], step="a_done"),
     "a_what": _s_a_what, "a_scope": _s_a_scope, "a_where": _text_step("a_when", "Server", 1), "a_when": _text_step("a_why", "When / reason"), "a_why": _text_step("a_extra", "Why it should be lifted", 4),
     "a_extra": _s_a_extra, "a_extra_text": _s_a_extra_text,
     "end": lambda f, typ, d, text, is_choice, choice, kind, extra_kb: _turn([R(["This chat has wrapped up. You can start a new one any time.", "We're all done here. Start a new chat if you need anything else."])], step="end"),

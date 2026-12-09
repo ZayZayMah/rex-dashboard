@@ -128,12 +128,126 @@ async def _cool(w, uid):
     return None
 
 
+
+# ---- punishment appeals: the person gives a punishment ID, Rex looks the case up and builds the chat around it
+def _ago(ts):
+    d = max(0, int(H("now")()) - int(ts or 0))
+    return "just now" if d < 3600 else ("%dh ago" % (d // 3600) if d < 86400 else "%d days ago" % (d // 86400))
+
+
+def _admin_gids(session):
+    return [g["id"] for g in (session.get("guilds") or []) if g.get("admin") or g.get("owner")]
+
+
+def _case_line(p):
+    pub = __import__("punish").public(p)
+    return "#%s · %s · %s · %s" % (pub["id"], pub["action"] or pub["label"], pub["reason"] or "no reason given", _ago(pub["at"]))
+
+
+async def _pun_chips(w, uid, session):
+    """Their punishments from the last 30 days (and active blacklists of servers they administer) as quick buttons, plus 'I don't have an ID'."""
+    import punish
+    rows = await punish.recent_for(w, uid, 30)
+    admin = set(_admin_gids(session))
+    if admin:
+        for pid in (await w.store.get("pun:idx") or [])[:300]:
+            p = await punish.get(w, pid)
+            if p and p.get("kind") == "server_blacklist" and p.get("status") == "active" and p.get("gid") in admin and p not in rows:
+                rows.append(p)
+    chips = [("#%s · %s · %s" % (p["id"], (p.get("action") or punish.KINDS.get(p.get("kind"), "Punishment"))[:24], _ago(p.get("at"))), "pun:" + p["id"]) for p in rows[:5] if p.get("status") == "active"]
+    return chips + [("I don't have an ID", "noid")]
+
+
+async def _appeal_id_turn(w, c, session, uid, text, choice):
+    """Handles the two steps that need the database: asking for the ID, and 'this one isn't yours, continue?'."""
+    import punish
+    f, d = c["flow"], c["flow"]["data"]
+    turn = helper._turn
+    if f["step"] == "a_mismatch":
+        yn = choice or ("yes" if re.match(r"\s*(y|yes|yeah|yep|ok|okay|continue)\b", text, re.I) else "no" if re.match(r"\s*(n|no|nope|cancel)\b", text, re.I) else "")
+        pid = d.get("_pend")
+        if yn == "yes" and pid:
+            p = await punish.get(w, pid)
+            return _appeal_accept(c, d, p, mine=False)
+        f["step"] = "a_id"
+        d.pop("_pend", None)
+        return turn(["No problem. Enter the right punishment ID, or press one of yours below."], await _pun_chips(w, uid, session), "a_id")
+    pid = choice[4:] if (choice or "").startswith("pun:") else punish.norm_id(text)
+    chips = await _pun_chips(w, uid, session)
+    if not pid:
+        f["bad_id"] = f.get("bad_id", 0) + 1
+        return turn(["That doesn't look like a punishment ID. They look like `#aB3dE`: 5 letters or numbers, and upper and lower case matter. You can type it, press one of yours below, or press **I don't have an ID**."], chips, "a_id")
+    p = await punish.get(w, pid)
+    if not p:
+        f["bad_id"] = f.get("bad_id", 0) + 1
+        return turn(["I can't find a punishment with the ID `#%s`. Check it matches exactly (capital letters count). IDs only exist for Rex-related punishments, so if yours isn't from Rex, press **I don't have an ID**." % pid], chips, "a_id")
+    if p.get("status") != "active":
+        return turn(["`#%s` is already **%s**, so there's nothing to appeal. If you meant a different one, enter its ID." % (pid, p.get("status")) ], chips, "a_id")
+    mine = punish.owned_by(p, uid, _admin_gids(session))
+    if not mine:
+        d["_pend"] = pid
+        f["step"] = "a_mismatch"
+        return turn(["`#%s` isn't linked to your account. Do you want to continue anyway? The team will be told this." % pid], [("Yes, continue", "yes"), ("No, enter another ID", "no")], "a_mismatch")
+    return _appeal_accept(c, d, p, mine=True)
+
+
+def _appeal_accept(c, d, p, mine):
+    import punish
+    f = c["flow"]
+    d["pid"], d["mine"] = p["id"], bool(mine)
+    helper._add_sum(d, "Punishment", _case_line(p))
+    if not mine:
+        helper._add_sum(d, "⚠️ Heads up", "The person says #%s is theirs but it belongs to another account (%s). Please check before acting." % (p["id"], p.get("name") or p.get("uid") or "unknown"))
+    f["step"] = "a_why"
+    f["good"] = max(f.get("good", 0), 1)
+    head = ("Found it: **%s**." % _case_line(p)) if mine else "Thanks, I've noted `#%s` for the team." % p["id"]
+    return helper._turn([head, "Why do you think it should be lifted? Be as clear as you can. If it's a small one and you're honest with me, I may be able to lift it myself."], [], "a_why")
+
+
+async def _appeal_review(w, c, uid, text, d):
+    """After the person explains why: Rex answers about their real case, and may lift a small, genuine one itself."""
+    import ai as _ai
+    import punish
+    p = await punish.get(w, d.get("pid") or "")
+    if not p:
+        return None
+    mine, small = bool(d.get("mine")), punish.is_small(p)
+    recent = len(await punish.recent_for(w, uid, 30))
+    tr = [{"who": "Person" if m.get("f") == "u" else "Rex", "text": m.get("x")} for m in c["msgs"] if m.get("f") in ("u", "b")][-8:]
+    r = await _ai.appeal_review(w, {"case": {"action": p.get("action") or p.get("kind"), "reason": p.get("reason"), "when": _ago(p.get("at")), "status": p.get("status")},
+                                    "small": small, "mine": mine, "recent": recent, "text": text, "transcript": tr})
+    if not r.get("ok"):
+        return None
+    undo = bool(r.get("undo")) and mine and small and p.get("status") == "active" and recent <= 3
+    if undo and await w.store.get("pun:aiundo:" + uid):
+        undo = False                                  # Rex lifts at most one punishment per person per week
+        r["say"] += " I can only lift one on my own each week, so I'll pass this to the team."
+    if undo:
+        ok, msg = await punish.request_undo(w, p["id"], "Rex AI", "Appeal accepted by Rex: " + text[:100])
+        if ok:
+            await w.store.put("pun:aiundo:" + uid, 1, 7 * 86400)
+            helper._add_sum(d, "Outcome", "Rex lifted #%s after a sincere appeal" % p["id"])
+            return {"say": [r["say"], "✅ I've lifted **#%s**. The team can see this in the logs. Thanks for being honest with me." % p["id"]], "step": "a_done", "chips": []}
+    return {"say": [r["say"]], "step": None, "chips": None}
+
+
+async def _cool_text(w, uid, tail):
+    c = await _cool(w, uid) or {}
+    pid = c.get("pid")
+    return ("Support chat is paused for you right now" + (" (punishment ID #%s)" % pid if pid else "") + ". " + tail).strip()
+
+
 async def _set_cool(w, uid, name, seconds, reason, by="owner"):
     cools = [r for r in (await w.store.get("sup:cools") or []) if r["uid"] != uid and r["until"] > H("now")()]
+    import punish                      # imported here because punish imports this module
+    old = await w.store.get("sup:cool:" + uid)
+    if old and old.get("pid"):
+        await punish.mark(w, old["pid"], "undone" if seconds <= 0 else "expired", "Replaced or lifted by %s" % by)
     if seconds > 0:
         until = H("now")() + seconds
-        await w.store.put("sup:cool:" + uid, {"until": until, "reason": reason, "by": by}, ttl=int(seconds) + 60)
-        cools.insert(0, {"uid": uid, "name": name, "until": until, "reason": reason, "by": by})
+        pid = await punish.create_site(w, uid, name, "site_timeout", reason, by, seconds)       # every website punishment gets an ID like #aB3dE
+        await w.store.put("sup:cool:" + uid, {"until": until, "reason": reason, "by": by, "pid": pid}, ttl=int(seconds) + 60)
+        cools.insert(0, {"uid": uid, "name": name, "until": until, "reason": reason, "by": by, "pid": pid})
     else:
         await w.store.delete("sup:cool:" + uid)
     await w.store.put("sup:cools", cools[:100])
@@ -248,7 +362,7 @@ async def route(w, request, url, path, method, session):
         if H("rate_limited")("supdraft:" + uid, 40, 3600):
             raise err(429, "slow_down", "Please wait a bit before opening more chats.")
         if await _cool(w, uid):
-            raise err(429, "cooldown", "Support chat is paused for you right now. Please try again later.")
+            raise err(429, "cooldown", await _cool_text(w, uid, "Please try again later."))
         body = await w.read_json(request, 512)
         typ = body.get("type") if isinstance(body, dict) and body.get("type") in SUPPORT_TYPES else "help"
         mine = await _user_chats(w, uid)
@@ -270,6 +384,8 @@ async def route(w, request, url, path, method, session):
         c = {"id": secrets.token_hex(6), "uid": uid, "name": session["user"]["name"], "avatar": session["user"].get("avatar_url") or "", "type": typ, "status": "open", "phase": "bot",
              "created": H("now")(), "updated": H("now")(), "msgs": [_msg("b", t) for t in start["say"]], "flow": start["flow"], "chips": [list(x) for x in start["chips"]]}
         c["label"] = "Always open" if typ == "feedback" else ""
+        if typ == "appeal":
+            c["chips"] = [list(x) for x in await _pun_chips(w, uid, session)]
         if typ != "feedback":
             c["draft"] = True
         await _save(w, c)
@@ -289,7 +405,7 @@ async def route(w, request, url, path, method, session):
             if c["status"] == "closed":
                 raise err(400, "closed", "This chat is closed.")
             if await _cool(w, uid):
-                raise err(429, "cooldown", "Support chat is paused for you right now.")
+                raise err(429, "cooldown", await _cool_text(w, uid, ""))
             body = await w.read_json(request, 2048)
             body = body if isinstance(body, dict) else {}
             text = H("clean_str")(body.get("text"), MAX_MSG)
@@ -335,8 +451,21 @@ async def route(w, request, url, path, method, session):
             extra_kb = await _kb_extra(w)
             before_step, before_data = c["flow"].get("step"), json.loads(json.dumps(c["flow"].get("data") or {}))
             prev_bot = next((m["x"] for m in reversed(c["msgs"][:-1]) if m.get("f") == "b"), "")
-            turn = helper.reply(c, text, choice, extra_kb, _theme(body))
+            if c.get("type") == "appeal" and before_step in ("a_id", "a_mismatch") and (text or (choice and choice != "noid")):
+                turn = await _appeal_id_turn(w, c, session, uid, text, choice)
+            else:
+                turn = helper.reply(c, text, choice, extra_kb, _theme(body))
             say_lines, chips_out, step_out = turn["say"], turn["chips"], turn["step"]
+            if c.get("type") == "appeal" and before_step == "a_why" and text and not choice and before_data.get("pid") and not turn.get("action"):
+                try:
+                    rv = await _appeal_review(w, c, uid, text, c["flow"]["data"])
+                except Exception as exc:
+                    print("appeal review failed:", type(exc).__name__, str(exc)[:200])
+                    rv = None
+                if rv:
+                    say_lines = rv["say"] + ([] if rv["step"] else say_lines[-1:])        # not lifted: the normal next question follows Rex's answer
+                    if rv["step"]:
+                        c["flow"]["step"], step_out, chips_out = rv["step"], rv["step"], rv["chips"]
             # The premade replies stay in charge. The AI steps in when the person seems to be saying "you got it wrong", when they ask for a person
             # (the AI decides if that is warranted), when they answer the ticket offer with more than yes/no, or when the owner turned on AI-only for themselves.
             asked_human = bool(text and not choice and (helper._kind(helper._n(text)) == "human" or helper.HUMAN.search(helper._n(text))))

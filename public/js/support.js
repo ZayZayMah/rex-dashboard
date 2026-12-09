@@ -94,7 +94,7 @@
       input.disabled = send.disabled = locked || busy;
       input.placeholder = closed ? 'This chat is closed, you can\'t send messages' : full.phase === 'opening' ? 'Rex is opening your ticket...' : locked ? 'Use the buttons above' : 'Type a message...';
       status.replaceChildren(h('span', { class: 'dot ' + (closed ? 'off' : 'on') }), full.label || (closed ? 'Closed' : 'Open'));
-      chips.replaceChildren(...((!closed && full.chips) || []).map(([label, value]) => h('button', { type: 'button', class: 'chip', disabled: busy, onclick: () => submit('', value) }, label)));
+      chips.replaceChildren(...((!closed && full.chips) || []).map(([label, value]) => h('button', { type: 'button', class: 'chip' + (String(value).startsWith('pun:') ? ' big' : ''), disabled: busy, onclick: () => submit('', value) }, label)));
       actions.replaceChildren(
         (!closed && full.type !== 'feedback') ? h('button', { class: 'btn ghost sm', type: 'button', onclick: closeChat }, 'End chat') : null,
         full.type === 'feedback' ? h('button', { class: 'btn ghost sm', type: 'button', onclick: home }, 'Back to support') : null,

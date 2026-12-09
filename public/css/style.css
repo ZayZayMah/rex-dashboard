@@ -205,6 +205,7 @@ main.wrap { padding: 28px 0 90px; min-height: 70vh; }
 .cat-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 22px; }
 .chip { display: inline-flex; gap: 8px; align-items: center; background: var(--plate); border: 1px solid var(--edge); color: var(--steel); padding: 6px 14px; border-radius: 999px; cursor: pointer; font: 500 14px var(--body); }
 .chip:hover { color: var(--ice); border-color: var(--edge2); }
+.chip.big { flex: 1 1 100%; justify-content: flex-start; text-align: left; padding: 14px 18px; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--ice); border-color: var(--edge2); }
 .chip[aria-pressed='true'] { background: rgba(var(--glow), .18); border-color: var(--arc); color: var(--ice); }
 .chip .n { color: var(--dim); font-size: 12px; }
 .cmd-group { text-align: center; margin: 34px 0 14px; }
