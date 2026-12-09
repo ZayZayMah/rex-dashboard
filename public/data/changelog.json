@@ -1,213 +1,228 @@
 {
- "build": "65e06f56a7",
- "entries": [
-  {
-   "id": "w-2026-12-02-advent",
-   "date": "2026-12-02",
-   "kind": "website",
-   "topic": "updates",
-   "title": "Rex Advent Calendar",
-   "summary": "Open one door a day in December for Rex prizes, on the website or in Discord.",
-   "items": [
-    "🎁 One door per person per day, shared between the website and Discord so you can never get two prizes for a day.",
-    "📈 The later the day, the better the odds. Christmas Day has the best chance of Free Lifetime Ultra (1 in 5,000).",
-    "🔎 'What can I get?' shows every prize and the odds.",
-    "🎅 Prizes: Premium and Ultra trials, bot branding, custom roles, profile tags and stickers."
-   ]
-  },
-  {
-   "id": "w-2026-11-30-devsetup",
-   "date": "2026-11-30",
-   "kind": "website",
-   "topic": "updates",
-   "title": "New Developer hub and guided Roblox setup",
-   "summary": "The Developer page is now a hub with a five-step setup, Studio guide pictures and a Stats tab in the control room.",
-   "items": [
-    "🧩 Developer hub: pick a tool, open your projects or start a new one.",
-    "🪜 Setup one step at a time: game info, add the script (with pictures), tell Rex about your game, choose features, build.",
-    "🤖 Rex AI asks questions that fit your game. A red ! sends everything to the Rex team if the AI can't help.",
-    "📈 Control room Stats tab: players now, average per day, joins and Robux your game reported.",
-    "🖥️ More controls: set time, gravity, give everyone money.",
-    "🔧 The server chooser now lists every server you manage and says why one can't be used."
-   ]
-  },
-  {
-   "id": "w-2026-11-30-gamepage",
-   "date": "2026-11-30",
-   "kind": "website",
-   "topic": "updates",
-   "title": "Game control room for linked Roblox games",
-   "summary": "Every linked game gets its own page in the game's colours, with live servers, players and controls.",
-   "items": [
-    "🖥️ See every running game server and who is in it.",
-    "🕹️ Control each server or player: details, stats, money, kick, announce, shut down, plus your own actions.",
-    "🎨 The page takes its colours from the game's icon, and you can restyle it or ask Rex AI for a look.",
-    "🔁 Copy the bridge script again once to get the new built-in actions."
-   ]
-  },
-  {
-   "id": "w-2026-11-30-roblox",
-   "date": "2026-11-30",
-   "kind": "website",
-   "topic": "updates",
-   "title": "Link a Roblox game to Rex",
-   "summary": "Ultra servers can connect a Roblox game so Rex can give money, read stats and run game actions.",
-   "items": [
-    "🎮 New Developer page (invite-only) to create the link, copy the game script and test actions.",
-    "🤖 Describe what you want and Rex AI writes the game file. If it can't, send your game data to the Rex team.",
-    "🧱 New Roblox blocks and events in the custom command builder."
-   ]
-  },
-  {
-   "id": "w-2026-11-29-seo",
-   "date": "2026-11-29",
-   "kind": "website",
-   "topic": "updates",
-   "title": "Easier to find on Google and other search engines",
-   "summary": "Rex's public pages now have search titles, descriptions, a sitemap and pictures that search engines can read.",
-   "items": [
-    "🔎 Home, About, Commands, Premium, Dashboard, Support, Docs, Updates, Live status, Welcome and Ask Rex are open to search engines.",
-    "🗺️ New sitemap.xml and robots.txt, including the site's images.",
-    "🔒 Private pages (owner, profile, server settings, builders, transcripts) are kept out of search."
-   ]
-  },
-  {
-   "id": "w-2026-11-29-cmds",
-   "date": "2026-11-29",
-   "kind": "website",
-   "topic": "updates",
-   "title": "Command builder fixed, plus who can see a command",
-   "summary": "Custom commands no longer lose their name and options after saving, and the builder has a new Who can see it setting.",
-   "items": [
-    "🛠️ Saved commands and events keep their name, options, roles and blocks. They used to come back empty with the name \"undefined\".",
-    "👁️ New in the builder: Who can see it in the / menu (same as who can use it, everyone, or staff only).",
-    "🧩 The Start and Finished blocks on the builder canvas are wide again instead of squeezed into a thin column.",
-    "🔗 Level reward roles and other lists with several fields also come back whole."
-   ]
-  },
-  {
-   "id": "w-2026-11-28-app",
-   "date": "2026-11-28",
-   "kind": "website",
-   "topic": "updates",
-   "title": "Add Rex to your Home Screen, and tidier shapes on phones",
-   "summary": "Rex now installs like an app from Safari, and buttons, tabs and cards have cleaner, less rounded corners on mobile.",
-   "items": [
-    "📱 In Safari tap Share, then Add to Home Screen: Rex opens full screen with the Rex logo, no address bar, and a bottom tab bar.",
-    "🔲 Long pills and ovals that held text are now soft rounded rectangles; real circles (avatars, dots, progress bars) are unchanged.",
-    "📉 Phones get gentler corners everywhere so text no longer spills or looks uneven.",
-    "🧾 The Premium comparison table now fits on phones, and the hero buttons line up.",
-    "✉️ Emails use softer corners on phones, and long pill buttons become rounded rectangles."
-   ]
-  },
-  {
-   "id": "w-2026-11-28-aimod",
-   "date": "2026-11-28",
-   "kind": "website",
-   "topic": "updates",
-   "title": "AI automod setup, Guardian page and smarter support",
-   "summary": "Describe your AI automod once and the AI fills in the settings, Guardian has its own page, and support brings in the AI only when it is needed.",
-   "items": [
-    "🤖 New AI automod page (Ultra): tell the AI what you want, it fills in the settings, then the chat closes and you edit everything by hand.",
-    "🛡️ Anti Raid and Anti Betray now have their own Guardian page with all their settings.",
-    "🆘 The support chat uses premade replies first and brings in the AI for a deeper answer only when it is getting things wrong.",
-    "🔧 Owners get an AI-only switch on the Support page (just for themselves)."
-   ]
-  },
-  {
-   "id": "w-2026-11-23-studio",
-   "date": "2026-11-23",
-   "kind": "website",
-   "topic": "studio",
-   "title": "The Studio, a bigger card editor and a fix for the loading screen",
-   "summary": "Commands and events now have their own Studio page with a big zoomable canvas and many more blocks.",
-   "items": [
-    "🧩 New Studio page: drag blocks anywhere, zoom in and out, search blocks, 20+ new blocks, and new events (keyword, boost, voice join, role gained).",
-    "🖼️ The card builder lets you drag, resize, rotate and crop images and shapes.",
-    "☺ New emoji button next to message boxes: pick a Rex emoji and its text code is added for you.",
-    "🔒 Options your plan does not include are hidden instead of cluttering the page.",
-    "🎁 Ticket buttons can now be a \"Giveaway prize claim\" that finds the prize someone won and opens the claim ticket.",
-    "🔤 Crisper small icons (thicker lines on the circle-free set).",
-    "🔽 Pop-up forms in Discord now use real channel, role and member pickers instead of pasted IDs."
-   ],
-   "fixes": [
-    "🛠️ The dashboard no longer gets stuck on \"loading\". If something goes wrong it now says so.",
-    "📖 Floating text now always has a solid background so it cannot overlap other text.",
-    "🛠️ Settings sections (like Welcome & Leave) that showed a heading and nothing else now load. One broken setting can no longer blank a whole section."
-   ],
-   "owner_items": []
-  },
-  {
-   "id": "w-2026-11-18-icons",
-   "date": "2026-11-18",
-   "kind": "website",
-   "topic": "icons",
-   "title": "Sharper icons and tidier emails",
-   "summary": "Icons are now crisp at any text size, and update emails look right on phones.",
-   "items": [
-    "🎨 Every icon now has a circle-free twin that is used at text size, so small icons stay recognisable.",
-    "📱 Logos and shapes in Rex emails no longer get squashed on phones."
-   ],
-   "fixes": [],
-   "owner_items": []
-  },
-  {
-   "id": "w-2026-11-15-guide",
-   "date": "2026-11-15",
-   "kind": "website",
-   "topic": "welcome-guide",
-   "title": "Welcome guide",
-   "summary": "A full step-by-step guide with annotated pictures, from adding Rex to email settings and support.",
-   "items": [
-    "📖 New **/welcome** guide: adding Rex, the dashboard, tickets, premium codes, email preferences and how support reaches our staff, with a Jump to list."
-   ],
-   "fixes": [],
-   "owner_items": [
-    "📬 The owner inbox now shows emails exactly as sent, with folders, junk, trash and move.",
-    "🎟️ Emails can include a different premium code for every person.",
-    "🗑️ Premade update pages can be deleted from Owner tools."
-   ]
-  },
-  {
-   "id": "w-2026-11-03-apps",
-   "date": "2026-11-03",
-   "kind": "website",
-   "topic": "applications",
-   "title": "Applications page",
-   "summary": "Build application forms with questions, limits and accept/deny messages, then add them to any ticket panel.",
-   "items": [
-    "📝 The old Staff Applications tab is now **Applications**: build forms, set DM or website mode, questions with minimum length, accept/deny messages and a role.",
-    "🎟️ Ticket panels can use an **Application form** button.",
-    "⚠️ Picking a public channel as the mod log asks for confirmation.",
-    "🤖 New setting: Stop new bots on join (Protection & AutoMod)."
-   ],
-   "fixes": [
-    "Website applications now enforce the minimum answer length."
-   ]
-  },
-  {
-   "id": "w-2026-11-03-updates",
-   "date": "2026-11-03",
-   "kind": "website",
-   "topic": "updates",
-   "title": "Updates page",
-   "summary": "A new /updates page lists every new feature (kept for 30 days) with links to details, and the small fixes at the bottom.",
-   "items": [
-    "📰 New **/updates** page, linked in the menu and footer.",
-    "🧩 Premade, editable Updates and Bug fixes pages and emails live in their own group in the page and email builders."
-   ]
-  },
-  {
-   "id": "w-2026-11-03-helper",
-   "date": "2026-11-03",
-   "kind": "website",
-   "topic": "support",
-   "title": "Smarter support helper",
-   "summary": "The support helper now knows every dashboard setting and page, the new applications and the bot gate.",
-   "items": [
-    "💬 About 6,000 more answers covering every setting and page.",
-    "🔎 Better matching for questions about applications and bots."
-   ]
-  }
- ]
+  "build": "65e06f56a7",
+  "entries": [
+    {
+      "id": "w-2026-12-09-support",
+      "date": "2026-12-09",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Smarter support chat and punishment IDs",
+      "summary": "Punishments now have IDs you can appeal with, and Rex's support chat knows far more.",
+      "items": [
+        "🆔 Every punishment on the official server and website now has an ID like #aB3dE. Appeal tickets ask for it and show your last 30 days of punishments as quick buttons.",
+        "🤖 For small punishments, Rex can lift them itself if your appeal seems sincere. Bans always go to the team.",
+        "📊 Rex can show your servers, tiers and bans as tables and charts, explain a setting, and let you pick a level with a slider before changing anything. You always confirm first.",
+        "🧑‍💻 Rex only starts a staff chat when it really can't help, and a chat only counts once you type a message.",
+        "💬 If you're banned or timed out, your website chat becomes the ticket: your messages reach the team and their replies come back here."
+      ]
+    },
+    {
+      "id": "w-2026-12-02-advent",
+      "date": "2026-12-02",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Rex Advent Calendar",
+      "summary": "Open one door a day in December for Rex prizes, on the website or in Discord.",
+      "items": [
+        "🎁 One door per person per day, shared between the website and Discord so you can never get two prizes for a day.",
+        "📈 The later the day, the better the odds. Christmas Day has the best chance of Free Lifetime Ultra (1 in 5,000).",
+        "🔎 'What can I get?' shows every prize and the odds.",
+        "🎅 Prizes: Premium and Ultra trials, bot branding, custom roles, profile tags and stickers."
+      ]
+    },
+    {
+      "id": "w-2026-11-30-devsetup",
+      "date": "2026-11-30",
+      "kind": "website",
+      "topic": "updates",
+      "title": "New Developer hub and guided Roblox setup",
+      "summary": "The Developer page is now a hub with a five-step setup, Studio guide pictures and a Stats tab in the control room.",
+      "items": [
+        "🧩 Developer hub: pick a tool, open your projects or start a new one.",
+        "🪜 Setup one step at a time: game info, add the script (with pictures), tell Rex about your game, choose features, build.",
+        "🤖 Rex AI asks questions that fit your game. A red ! sends everything to the Rex team if the AI can't help.",
+        "📈 Control room Stats tab: players now, average per day, joins and Robux your game reported.",
+        "🖥️ More controls: set time, gravity, give everyone money.",
+        "🔧 The server chooser now lists every server you manage and says why one can't be used."
+      ]
+    },
+    {
+      "id": "w-2026-11-30-gamepage",
+      "date": "2026-11-30",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Game control room for linked Roblox games",
+      "summary": "Every linked game gets its own page in the game's colours, with live servers, players and controls.",
+      "items": [
+        "🖥️ See every running game server and who is in it.",
+        "🕹️ Control each server or player: details, stats, money, kick, announce, shut down, plus your own actions.",
+        "🎨 The page takes its colours from the game's icon, and you can restyle it or ask Rex AI for a look.",
+        "🔁 Copy the bridge script again once to get the new built-in actions."
+      ]
+    },
+    {
+      "id": "w-2026-11-30-roblox",
+      "date": "2026-11-30",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Link a Roblox game to Rex",
+      "summary": "Ultra servers can connect a Roblox game so Rex can give money, read stats and run game actions.",
+      "items": [
+        "🎮 New Developer page (invite-only) to create the link, copy the game script and test actions.",
+        "🤖 Describe what you want and Rex AI writes the game file. If it can't, send your game data to the Rex team.",
+        "🧱 New Roblox blocks and events in the custom command builder."
+      ]
+    },
+    {
+      "id": "w-2026-11-29-seo",
+      "date": "2026-11-29",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Easier to find on Google and other search engines",
+      "summary": "Rex's public pages now have search titles, descriptions, a sitemap and pictures that search engines can read.",
+      "items": [
+        "🔎 Home, About, Commands, Premium, Dashboard, Support, Docs, Updates, Live status, Welcome and Ask Rex are open to search engines.",
+        "🗺️ New sitemap.xml and robots.txt, including the site's images.",
+        "🔒 Private pages (owner, profile, server settings, builders, transcripts) are kept out of search."
+      ]
+    },
+    {
+      "id": "w-2026-11-29-cmds",
+      "date": "2026-11-29",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Command builder fixed, plus who can see a command",
+      "summary": "Custom commands no longer lose their name and options after saving, and the builder has a new Who can see it setting.",
+      "items": [
+        "🛠️ Saved commands and events keep their name, options, roles and blocks. They used to come back empty with the name \"undefined\".",
+        "👁️ New in the builder: Who can see it in the / menu (same as who can use it, everyone, or staff only).",
+        "🧩 The Start and Finished blocks on the builder canvas are wide again instead of squeezed into a thin column.",
+        "🔗 Level reward roles and other lists with several fields also come back whole."
+      ]
+    },
+    {
+      "id": "w-2026-11-28-app",
+      "date": "2026-11-28",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Add Rex to your Home Screen, and tidier shapes on phones",
+      "summary": "Rex now installs like an app from Safari, and buttons, tabs and cards have cleaner, less rounded corners on mobile.",
+      "items": [
+        "📱 In Safari tap Share, then Add to Home Screen: Rex opens full screen with the Rex logo, no address bar, and a bottom tab bar.",
+        "🔲 Long pills and ovals that held text are now soft rounded rectangles; real circles (avatars, dots, progress bars) are unchanged.",
+        "📉 Phones get gentler corners everywhere so text no longer spills or looks uneven.",
+        "🧾 The Premium comparison table now fits on phones, and the hero buttons line up.",
+        "✉️ Emails use softer corners on phones, and long pill buttons become rounded rectangles."
+      ]
+    },
+    {
+      "id": "w-2026-11-28-aimod",
+      "date": "2026-11-28",
+      "kind": "website",
+      "topic": "updates",
+      "title": "AI automod setup, Guardian page and smarter support",
+      "summary": "Describe your AI automod once and the AI fills in the settings, Guardian has its own page, and support brings in the AI only when it is needed.",
+      "items": [
+        "🤖 New AI automod page (Ultra): tell the AI what you want, it fills in the settings, then the chat closes and you edit everything by hand.",
+        "🛡️ Anti Raid and Anti Betray now have their own Guardian page with all their settings.",
+        "🆘 The support chat uses premade replies first and brings in the AI for a deeper answer only when it is getting things wrong.",
+        "🔧 Owners get an AI-only switch on the Support page (just for themselves)."
+      ]
+    },
+    {
+      "id": "w-2026-11-23-studio",
+      "date": "2026-11-23",
+      "kind": "website",
+      "topic": "studio",
+      "title": "The Studio, a bigger card editor and a fix for the loading screen",
+      "summary": "Commands and events now have their own Studio page with a big zoomable canvas and many more blocks.",
+      "items": [
+        "🧩 New Studio page: drag blocks anywhere, zoom in and out, search blocks, 20+ new blocks, and new events (keyword, boost, voice join, role gained).",
+        "🖼️ The card builder lets you drag, resize, rotate and crop images and shapes.",
+        "☺ New emoji button next to message boxes: pick a Rex emoji and its text code is added for you.",
+        "🔒 Options your plan does not include are hidden instead of cluttering the page.",
+        "🎁 Ticket buttons can now be a \"Giveaway prize claim\" that finds the prize someone won and opens the claim ticket.",
+        "🔤 Crisper small icons (thicker lines on the circle-free set).",
+        "🔽 Pop-up forms in Discord now use real channel, role and member pickers instead of pasted IDs."
+      ],
+      "fixes": [
+        "🛠️ The dashboard no longer gets stuck on \"loading\". If something goes wrong it now says so.",
+        "📖 Floating text now always has a solid background so it cannot overlap other text.",
+        "🛠️ Settings sections (like Welcome & Leave) that showed a heading and nothing else now load. One broken setting can no longer blank a whole section."
+      ],
+      "owner_items": []
+    },
+    {
+      "id": "w-2026-11-18-icons",
+      "date": "2026-11-18",
+      "kind": "website",
+      "topic": "icons",
+      "title": "Sharper icons and tidier emails",
+      "summary": "Icons are now crisp at any text size, and update emails look right on phones.",
+      "items": [
+        "🎨 Every icon now has a circle-free twin that is used at text size, so small icons stay recognisable.",
+        "📱 Logos and shapes in Rex emails no longer get squashed on phones."
+      ],
+      "fixes": [],
+      "owner_items": []
+    },
+    {
+      "id": "w-2026-11-15-guide",
+      "date": "2026-11-15",
+      "kind": "website",
+      "topic": "welcome-guide",
+      "title": "Welcome guide",
+      "summary": "A full step-by-step guide with annotated pictures, from adding Rex to email settings and support.",
+      "items": [
+        "📖 New **/welcome** guide: adding Rex, the dashboard, tickets, premium codes, email preferences and how support reaches our staff, with a Jump to list."
+      ],
+      "fixes": [],
+      "owner_items": [
+        "📬 The owner inbox now shows emails exactly as sent, with folders, junk, trash and move.",
+        "🎟️ Emails can include a different premium code for every person.",
+        "🗑️ Premade update pages can be deleted from Owner tools."
+      ]
+    },
+    {
+      "id": "w-2026-11-03-apps",
+      "date": "2026-11-03",
+      "kind": "website",
+      "topic": "applications",
+      "title": "Applications page",
+      "summary": "Build application forms with questions, limits and accept/deny messages, then add them to any ticket panel.",
+      "items": [
+        "📝 The old Staff Applications tab is now **Applications**: build forms, set DM or website mode, questions with minimum length, accept/deny messages and a role.",
+        "🎟️ Ticket panels can use an **Application form** button.",
+        "⚠️ Picking a public channel as the mod log asks for confirmation.",
+        "🤖 New setting: Stop new bots on join (Protection & AutoMod)."
+      ],
+      "fixes": [
+        "Website applications now enforce the minimum answer length."
+      ]
+    },
+    {
+      "id": "w-2026-11-03-updates",
+      "date": "2026-11-03",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Updates page",
+      "summary": "A new /updates page lists every new feature (kept for 30 days) with links to details, and the small fixes at the bottom.",
+      "items": [
+        "📰 New **/updates** page, linked in the menu and footer.",
+        "🧩 Premade, editable Updates and Bug fixes pages and emails live in their own group in the page and email builders."
+      ]
+    },
+    {
+      "id": "w-2026-11-03-helper",
+      "date": "2026-11-03",
+      "kind": "website",
+      "topic": "support",
+      "title": "Smarter support helper",
+      "summary": "The support helper now knows every dashboard setting and page, the new applications and the bot gate.",
+      "items": [
+        "💬 About 6,000 more answers covering every setting and page.",
+        "🔎 Better matching for questions about applications and bots."
+      ]
+    }
+  ]
 }
