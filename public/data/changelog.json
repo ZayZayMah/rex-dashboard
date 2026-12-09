@@ -2,6 +2,20 @@
   "build": "65e06f56a7",
   "entries": [
     {
+      "id": "w-2026-12-09-protection",
+      "date": "2026-12-09",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Website protection",
+      "summary": "Attacks on the website are now stopped automatically, and staff can ban website access.",
+      "items": [
+        "🛡️ Floods of requests or repeatedly hitting rate limits now restrict the account (and connection) for a while. Normal use is never affected.",
+        "⛔ Restricted accounts see a notice page with the reason and punishment ID, can only log out, and are sent home automatically when it ends.",
+        "🔨 Owners can ban an account from the website with a reason and whether it can be appealed.",
+        "📄 Terms and Privacy Policy updated."
+      ]
+    },
+    {
       "id": "w-2026-12-09-support",
       "date": "2026-12-09",
       "kind": "website",

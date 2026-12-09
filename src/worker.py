@@ -39,6 +39,7 @@ import advent
 import boosts
 import providers
 import punish
+import restrict
 from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
@@ -87,6 +88,7 @@ SECURITY_HEADERS = {
 }
 
 _RATE = {}
+_SESS = {}
 _CACHE = {}
 _XPDAY = {}
 
@@ -202,7 +204,7 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -574,6 +576,8 @@ class Default(WorkerEntrypoint):
         try:
             return await self.route(request)
         except HttpError as err:
+            if err.status == 429 and "/api/bot/" not in request.url:
+                await restrict.note_rejection(self, request)          # running into limits again and again counts as an attack
             body = {"error": err.code, "message": err.message}
             body.update(err.extra)
             return json_response(body, err.status)
@@ -586,6 +590,13 @@ class Default(WorkerEntrypoint):
         path = url.path.rstrip("/") or "/"
         method = request.method.upper()
 
+        stop = await restrict.gate(self, request, path, method)           # restricted accounts/connections get nothing but /restricted
+        if stop == "redirect":
+            return redirect("/restricted")
+        if stop is not None:
+            return stop
+        if path == "/api/restricted" and method == "GET":
+            return json_response(await restrict.info(self, request, await self.get_session(request)))
         if path == "/auth/login" and method == "GET":
             return await self.auth_login(url)
         if path == "/auth/callback" and method == "GET":
@@ -963,9 +974,17 @@ class Default(WorkerEntrypoint):
         token = get_cookie(request, SESSION_COOKIE)
         if not token or len(token) > 100:
             return None
-        session = await self.store.get("sess:" + token_hash(token))
+        th = token_hash(token)
+        hit = _SESS.get(th)
+        if hit and time.time() - hit[0] < 4 and hit[1].get("exp", 0) >= now():
+            return hit[1]                                   # the gate and the route both ask: one read is enough
+        session = await self.store.get("sess:" + th)
         if not session or session.get("exp", 0) < now():
+            _SESS.pop(th, None)
             return None
+        if len(_SESS) > 500:
+            _SESS.clear()
+        _SESS[th] = (time.time(), session)
         return session
 
     async def require_session(self, request):
@@ -977,6 +996,7 @@ class Default(WorkerEntrypoint):
     async def save_session(self, request, session):
         token = get_cookie(request, SESSION_COOKIE)
         if token:
+            _SESS.pop(token_hash(token), None)
             await self.store.put("sess:" + token_hash(token), session, ttl=max(120, int(session.get("exp", now()) - now())))
 
     def owner_mode(self, session):
@@ -1108,6 +1128,7 @@ class Default(WorkerEntrypoint):
             self.check_mutation(request, url, session)
             token = get_cookie(request, SESSION_COOKIE)
             await self.store.delete("sess:" + token_hash(token))
+            _SESS.pop(token_hash(token), None)
             return json_response({"ok": True}, headers={"Set-Cookie": make_cookie(SESSION_COOKIE, "", 0)})
         if path == "/api/admin/health" and method == "GET":
             return await self.api_admin_health(session)
@@ -1577,6 +1598,8 @@ class Default(WorkerEntrypoint):
         self.require_owner_mode(session)
         if path.startswith("/api/owner/boosts"):
             return await boosts.owner_route(self, request, url, path, method, session)
+        if path.startswith("/api/owner/restrictions"):
+            return await restrict.owner_route(self, request, url, path, method, session)
         if path.startswith("/api/owner/punishments"):
             return await punish.owner_route(self, request, url, path, method, session)
         if path.startswith("/api/owner/advent"):

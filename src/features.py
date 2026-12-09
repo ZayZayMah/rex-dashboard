@@ -241,6 +241,19 @@ async def _appeal_id_turn(w, c, session, uid, text, choice):
 def _appeal_accept(c, d, p, mine):
     import punish
     f = c["flow"]
+    if p.get("kind") in ("site_restrict", "site_ban") and not p.get("appeal"):
+        # website security punishments are decided by staff and can't be appealed: say so, show the case, and end the chat
+        import restrict
+        status = restrict.STATUS.get(p.get("review"), "Under review") if p.get("status") == "active" else str(p.get("status")).title()
+        head = "`#%s` **cannot be appealed.** Status: **%s**." % (p["id"], status)
+        if not mine:
+            say = [head, "It isn't linked to your account, so I can't share more about it."]
+        else:
+            end = ("Ends: " + time.strftime("%d %b %Y %H:%M UTC", time.gmtime(int(p["until"])))) if p.get("until") else "Ends: when staff decide"
+            say = [head, "**Case details**\nType: %s\nReason: %s\nWhen: %s\n%s\nStaff will make decisions accordingly. You don't need to do anything." % (punish.KINDS.get(p.get("kind"), "Punishment"), p.get("reason") or "No reason recorded", _ago(p.get("at")), end)]
+        _close_chat(c, "Closed · Cannot be appealed", "Chat closed: this punishment can't be appealed", "noappeal")
+        f["step"] = "a_done"
+        return helper._turn(say, [], "a_done")
     d["pid"], d["mine"] = p["id"], bool(mine)
     helper._add_sum(d, "Punishment", _case_line(p))
     if not mine:
