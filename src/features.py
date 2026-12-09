@@ -495,7 +495,7 @@ async def route(w, request, url, path, method, session):
                 return jr(_public(c))
             if phase in ("ticket", "human"):
                 if text and c.get("chan"):
-                    await _enqueue(w, uid, c["name"], "support_say", {"cid": c["id"], "chan": c.get("chan"), "who": c["name"], "text": text, "from": "user"})
+                    await _enqueue(w, uid, c["name"], "support_say", {"cid": c["id"], "chan": c.get("chan"), "who": c["name"], "text": text, "from": "user", "uid": uid, "relay": bool(c.get("relay"))})
                 await _save(w, c)
                 return jr(_public(c))
             # Rex answers (always decided here on the server)
@@ -834,7 +834,13 @@ async def bot_route(w, tail, method, body):
     elif tail == ["opened"]:
         if c.get("phase") != "opening":
             return jr({"ok": True})
-        if body.get("ok"):
+        if body.get("ok") and body.get("relay"):
+            # they can't type in the server (banned / timed out): this chat stays open and is the ticket, both ways
+            c["chan"] = H("clean_str")(body.get("chan"), 30)
+            c["url"] = H("clean_str")(body.get("url"), 200)
+            c["phase"], c["relay"], c["chips"], c["label"] = "ticket", True, [], "Ticket open · Chatting with the team"
+            c["msgs"].append(_msg("b", "I've opened your ticket. You can't type in the Rex server right now, so I'll pass everything you write here to the team and bring their replies back to this chat."))
+        elif body.get("ok"):
             c["chan"] = H("clean_str")(body.get("chan"), 30)
             c["url"] = H("clean_str")(body.get("url"), 200)
             c["phase"] = "ticket"
@@ -853,6 +859,16 @@ async def bot_route(w, tail, method, body):
             c["msgs"].append(_msg("b", "I couldn't open the ticket just now. You can try again or end the chat."))
             c["label"] = ""
         await _save(w, c)
+    elif tail == ["webchat"]:
+        by = H("clean_str")(body.get("by"), 40) or "A team member"
+        if c.get("status") == "closed":
+            c["status"], c["closed_at"], c["reason"] = "open", 0, ""
+        c["phase"] = "ticket" if c.get("chan") else "human"
+        c["relay"], c["chips"], c["label"] = True, [], ""
+        c["msgs"].append(_div("%s opened this chat for faster replies" % by))
+        c["msgs"].append(_msg("s", "Hi, %s from the Rex team here. We moved to this chat so you get answers quicker. Write here and I'll see it straight away." % by))
+        await _save(w, c)
+        return jr({"ok": True, "uid": c["uid"]})
     elif tail == ["closed"]:
         c["chan"] = None   # the channel is already gone, so don't ask the bot to close it again
         await close(w, c, "staff")
