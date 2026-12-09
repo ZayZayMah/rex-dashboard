@@ -22,6 +22,9 @@ PROVIDERS = [
      "model": "qwen/qwen3.8-27b", "extra": {}, "pad": 700},
     {"id": "groq-gpt-oss-20b", "key": "GROQ_API_KEY", "url": "https://api.groq.com/openai/v1/chat/completions",
      "model": "openai/gpt-oss-20b", "extra": {"reasoning_effort": "low"}, "pad": 700},
+    # Our own model on a free Oracle server (Ollama's OpenAI-compatible API). Slow, so it is tried after the fast ones and given longer.
+    # Needs the Worker secrets SELF_AI_URL (https://.../v1/chat/completions) and SELF_AI_KEY; SELF_AI_MODEL is optional.
+    {"id": "self-hosted", "key": "SELF_AI_KEY", "url_env": "SELF_AI_URL", "model": "qwen2.5:3b", "model_env": "SELF_AI_MODEL", "extra": {}, "pad": 0, "timeout": 28000},
 ]
 TIMEOUT_MS = 9000
 STORE_FACTORY = None            # worker.py sets this to a function(env) -> Store
@@ -105,22 +108,36 @@ def build_body(p, msgs, max_tokens, temperature, json_mode):
 
 
 # =========================================================== Worker-facing part
-def _key(env, p):
-    v = getattr(env, p["key"], None)
+def _secret(env, name):
+    v = getattr(env, name, None)
     v = str(v).strip() if v is not None else ""
     return v if v and v != "undefined" else ""
+
+
+def _key(env, p):
+    if p.get("url_env") and not _secret(env, p["url_env"]):
+        return ""                      # a self-hosted provider needs its address as well as its key
+    return _secret(env, p["key"])
+
+
+def _url(env, p):
+    return _secret(env, p["url_env"]) if p.get("url_env") else p["url"]
+
+
+def _model(env, p):
+    return (_secret(env, p["model_env"]) if p.get("model_env") else "") or p["model"]
 
 
 def _store(env):
     return STORE_FACTORY(env) if STORE_FACTORY else None
 
 
-async def _http(url, key, body):
+async def _http(url, key, body, timeout=None):
     """POST JSON. Returns (status, headers_dict, text). status 0 = network failure or timeout."""
     from js import AbortSignal, Object, fetch
     from pyodide.ffi import to_js
     init = {"method": "POST", "headers": {"Authorization": "Bearer " + key, "Content-Type": "application/json"},
-            "body": json.dumps(body), "signal": AbortSignal.timeout(TIMEOUT_MS)}
+            "body": json.dumps(body), "signal": AbortSignal.timeout(timeout or TIMEOUT_MS)}
     try:
         r = await fetch(url, to_js(init, dict_converter=Object.fromEntries))
         hd = {}
@@ -149,7 +166,8 @@ async def chat(env, msgs, max_tokens=450, temperature=0.6, json_mode=False, http
         st = (await store.get(sk) if store else None) or {}
         if float(st.get("until", 0)) > now:
             continue
-        status, hd, text = await http(p["url"], key, build_body(p, msgs, max_tokens, temperature, json_mode))
+        pm = dict(p, model=_model(env, p))
+        status, hd, text = await http(_url(env, p), key, build_body(pm, msgs, max_tokens, temperature, json_mode), **({"timeout": p["timeout"]} if p.get("timeout") else {}))
         st = dict(st)
         if st.get("day") != today:
             st["day"], st["ok"] = today, 0
@@ -160,7 +178,7 @@ async def chat(env, msgs, max_tokens=450, temperature=0.6, json_mode=False, http
                 st["until"], st["why"] = 0, ""
                 if store:
                     await store.put(sk, st, 200000)
-                return {"text": out, "id": p["id"], "model": p["model"], "tin": tin, "tout": tout}
+                return {"text": out, "id": p["id"], "model": pm["model"], "tin": tin, "tout": tout}
             wait, why = 20, "empty_answer"
         else:
             wait, why = cooldown_for(status, hd, text, now)
