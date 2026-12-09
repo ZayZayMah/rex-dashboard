@@ -38,6 +38,7 @@ import roblox
 import advent
 import boosts
 import providers
+import punish
 from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
@@ -201,7 +202,7 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -1576,6 +1577,8 @@ class Default(WorkerEntrypoint):
         self.require_owner_mode(session)
         if path.startswith("/api/owner/boosts"):
             return await boosts.owner_route(self, request, url, path, method, session)
+        if path.startswith("/api/owner/punishments"):
+            return await punish.owner_route(self, request, url, path, method, session)
         if path.startswith("/api/owner/advent"):
             return await advent.owner_route(self, request, url, path, method, session)
         if path.startswith("/api/owner/developers"):
@@ -1876,6 +1879,8 @@ class Default(WorkerEntrypoint):
             return await advent.bot_route(self, request, tail[1:], method)
         if tail[:1] == ["boost"] and tail[1:2] in (["txn"], ["ack"]):
             return await boosts.bot_route(self, request, tail[1:], method)
+        if tail[:1] == ["pun"]:
+            return await punish.bot_route(self, request, tail[1:], method)
         if tail[:1] == ["rbx"]:
             return await roblox.bot_route(self, request, tail[1:], method)
         if tail == ["event"] and method == "POST":
@@ -1961,9 +1966,10 @@ class Default(WorkerEntrypoint):
         rbx_events = await roblox.take_events(self)
         adv_grants = await advent.take_grants(self)
         bst = await boosts.take_upgrades(self)
-        hot = bool(pending) or bool(rbx_events) or bool(adv_grants) or bool(bst) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
+        pun = await punish.take_undos(self)
+        hot = bool(pending) or bool(rbx_events) or bool(adv_grants) or bool(bst) or bool(pun) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
         xpq = await self.store.get("xpq") or {}
-        return json_response({"pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "bst": bst, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
+        return json_response({"pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "bst": bst, "pun": pun, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
 
     async def bot_ack(self, body, url=None):
         if not isinstance(body, dict):
