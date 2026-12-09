@@ -75,19 +75,31 @@
     const chips = h('div', { class: 'chips' });
     const actions = h('div', { class: 'chat-actions' });
     const typing = h('div', { class: 'msg b typing', hidden: true }, h('img', { class: 'av rex', src: LOGO, alt: '' }), h('div', { class: 'bd' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i'))));
-    const row = (m) => {
+    const blocks = (list, live) => (list || []).map((b) => {
+      if (b.t === 'table') return h('div', { class: 'rb' }, b.title ? h('div', { class: 'rb-t' }, b.title) : null,
+        h('div', { class: 'rb-scroll' }, h('table', {}, h('thead', {}, h('tr', {}, ...b.cols.map((c) => h('th', {}, c)))), h('tbody', {}, ...b.rows.map((r) => h('tr', {}, ...r.map((c) => h('td', {}, String(c)))))))));
+      if (b.t === 'bars') { const max = Math.max(1, ...b.items.map((i) => i[1])); return h('div', { class: 'rb' }, b.title ? h('div', { class: 'rb-t' }, b.title) : null,
+        ...b.items.map(([l, v]) => h('div', { class: 'rb-bar' }, h('span', { class: 'rb-l' }, l), h('span', { class: 'rb-track' }, h('i', { style: 'width:' + Math.round(v / max * 100) + '%' })), h('b', {}, String(v) + (b.unit || ''))))); }
+      if (b.t === 'slider') { const val = h('b', { class: 'rb-v' }, b.names ? b.names[b.value] : String(b.value));
+        const inp = h('input', { type: 'range', min: b.min, max: b.max, step: b.step || 1, value: b.value, disabled: !live || busy });
+        inp.oninput = () => { val.textContent = b.names ? b.names[+inp.value] : inp.value; };
+        const ends = h('div', { class: 'rb-ends' }, h('span', {}, b.names ? b.names[0] : String(b.min)), h('span', {}, b.names ? b.names[b.names.length - 1] : String(b.max)));
+        return h('div', { class: 'rb' }, h('div', { class: 'rb-t' }, b.label || 'Pick a level', ' ', val), inp, ends,
+          h('button', { type: 'button', class: 'btn sm', disabled: !live || busy, onclick: () => submit('', 'sl:' + inp.value) }, 'Use this')); }
+      return null; });
+    const row = (m, live) => {
       if (m.f === 'd') return h('div', { class: 'divider' }, h('span', {}, m.x));
       const tm = new Date(m.t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       return h('div', { class: 'msg ' + m.f }, avatar(m),
         h('div', { class: 'bd' }, h('div', { class: 'who' }, m.f === 'u' ? me.user.name : m.f === 's' ? 'Rex team' : 'Rex', h('small', {}, ' ' + tm)),
-          h('div', { class: 'tx' }, md(m.x)), m.u ? h('a', { class: 'btn sm discord', href: m.u, target: '_blank', rel: 'noopener noreferrer', style: 'margin-top:8px' }, m.u.includes('/channels/') ? 'Open my ticket' : 'Join the Rex server') : null));
+          h('div', { class: 'tx' }, md(m.x)), ...blocks(m.b, live), m.u ? h('a', { class: 'btn sm discord', href: m.u, target: '_blank', rel: 'noopener noreferrer', style: 'margin-top:8px' }, m.u.includes('/channels/') ? 'Open my ticket' : 'Join the Rex server') : null));
     };
     let shown = 0, busy = false;
     const paint = (full) => {
       const msgs = full.msgs || [];
       if (msgs.length < shown) { log.replaceChildren(); shown = 0; }
       typing.remove();
-      msgs.slice(shown).forEach((m) => log.append(row(m)));
+      msgs.slice(shown).forEach((m, i) => log.append(row(m, !!full.slider && shown + i === msgs.length - 1)));
       if (msgs.length !== shown) log.scrollTop = log.scrollHeight;
       shown = msgs.length; current = full;
       const closed = full.status === 'closed', locked = full.locked;

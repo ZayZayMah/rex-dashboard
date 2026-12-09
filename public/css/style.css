@@ -1158,3 +1158,14 @@ html.app-mode .tab-sheet { align-content: start; }
 .tos-note a{color:inherit;text-decoration:underline}
 .tos-under{display:block;width:100%;text-align:center;margin-top:8px}
 .foot-legal{text-align:left}
+
+/* support chat: tables, bars and sliders Rex draws from real data (same colours as the rest of the site) */
+.rb { margin-top: 8px; padding: 10px 12px; background: var(--deep); border: 1px solid var(--edge); border-radius: 12px; max-width: 100%; }
+.rb-t { font-family: var(--display); font-size: 13px; letter-spacing: .04em; color: var(--arc); margin-bottom: 6px; }
+.rb-scroll { overflow-x: auto; } .rb table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.rb th { text-align: left; color: var(--steel); font-weight: 600; border-bottom: 1px solid var(--edge2); padding: 4px 10px 4px 0; white-space: nowrap; }
+.rb td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--edge); color: var(--ice); }
+.rb-bar { display: grid; grid-template-columns: minmax(70px, 28%) 1fr auto; gap: 8px; align-items: center; margin: 5px 0; font-size: 13px; }
+.rb-track { height: 10px; background: var(--plate2); border-radius: 6px; overflow: hidden; } .rb-track i { display: block; height: 100%; background: linear-gradient(90deg, var(--volt), var(--arc)); border-radius: 6px; }
+.rb input[type=range] { width: 100%; accent-color: var(--volt); margin: 8px 0 2px; } .rb-ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); margin-bottom: 8px; }
+.rb-v { color: var(--ice); }
