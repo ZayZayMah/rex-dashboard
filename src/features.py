@@ -105,16 +105,63 @@ def _public(c, staff=False):
     d["label"] = c.get("label") or _sys_label(c)
     d["msgs"] = c["msgs"]
     d["chips"] = c.get("chips") or []
+    d["slider"] = bool(c.get("slider"))
     d["delete_at"] = _delete_at(c)
     d["locked"] = c["status"] == "closed" or c.get("phase") in ("opening", "join", "retry")
     return d
 
 
-def _msg(frm, text, url=None):
+def _msg(frm, text, url=None, blocks=None):
     m = {"f": frm, "t": H("now")(), "x": H("clean_str")(text, 1800 if frm in ("b", "d") else MAX_MSG)}
     if url:
         m["u"] = url
+    if blocks:
+        m["b"] = blocks
     return m
+
+
+KNOW_RE = re.compile(r"\b(servers?|tiers?|premium|priority|ultra|banned|bans?|blacklist\w*|sensitiv\w*|raid|settings?|slider|chart|table|graph|how many (members|servers)|turn (it )?(on|off)|change|set (my|the|it)|enable|disable)\b", re.I)
+
+
+async def _act_turn(w, c, session, uid, choice):
+    """The person pressed a slider's Apply, or answered 'change this setting?'. Nothing is applied without a Yes."""
+    import knowledge
+    from schema import index_schema
+    if choice.startswith("sl:") and c.get("slider"):
+        sl = c.pop("slider")
+        rec = await w.store.get("guild:" + sl["gid"])
+        schema = await w.get_schema()
+        spec = index_schema(schema).get(sl["key"]) if schema else None
+        try:
+            n = int(choice[3:])
+        except ValueError:
+            n = None
+        raw = None
+        if spec and n is not None:
+            if spec["type"] == "number":
+                raw = n
+            elif spec["type"] == "select" and 0 <= n < len(spec.get("options", [])):
+                raw = spec["options"][n]["value"]
+        pend, why = (knowledge.validate_change(w, session, sl["gid"], rec, sl["key"], raw, schema) if (rec and spec and raw is not None) else (None, "That value isn't available."))
+        c["msgs"].append(_msg("u", "Set it to %s" % (pend["shown"] if pend else n)))
+        if pend:
+            c["pend"] = pend
+            c["msgs"].append(_msg("b", "Change **%s** to **%s** on **%s**?" % (pend["label"], pend["shown"], pend["gname"])))
+            c["chips"] = [["Yes, change it", "act:yes"], ["No thanks", "act:no"]]
+        else:
+            c["msgs"].append(_msg("b", why or "I can't do that one."))
+            c["chips"] = [list(x) for x in helper._step_prompt(c["flow"])["chips"]]
+    elif choice in ("act:yes", "act:no") and c.get("pend"):
+        pend = c.pop("pend")
+        c["msgs"].append(_msg("u", "Yes, change it" if choice == "act:yes" else "No thanks"))
+        if choice == "act:yes":
+            ok, msg = await knowledge.queue_change(w, session, pend)
+            c["msgs"].append(_msg("b", msg))
+        else:
+            c["msgs"].append(_msg("b", "No problem, I haven't changed anything."))
+        c["chips"] = [list(x) for x in helper._step_prompt(c["flow"])["chips"]]
+    await _save(w, c)
+    return c
 
 
 def _div(text):
@@ -294,7 +341,7 @@ async def _open_ticket(w, c):
     c["opening_at"] = H("now")()
     await _enqueue(w, c["uid"], c["name"], "support_open", {"cid": c["id"], "uid": c["uid"], "name": c["name"], "typename": SUPPORT_TYPES[c["type"]],
                                                           "summary": (c.get("flow") or {}).get("data", {}).get("_sum", []),
-                                                          "log": [{"f": m["f"], "x": m["x"][:1500], "t": m.get("t", 0)} for m in c["msgs"] if m["f"] in ("u", "b")][-20:]})
+                                                          "log": [dict({"f": m["f"], "x": m["x"][:1500], "t": m.get("t", 0)}, **({"b": m["b"]} if m.get("b") else {})) for m in c["msgs"] if m["f"] in ("u", "b")][-20:]})
 
 
 def _unstick(c):
@@ -411,6 +458,11 @@ async def route(w, request, url, path, method, session):
             text = H("clean_str")(body.get("text"), MAX_MSG)
             choice = H("clean_str")(body.get("choice"), 40)
             phase = c.get("phase")
+            if choice and phase not in WAITING and phase not in ("ticket", "human", "opening") and (c.get("slider") or c.get("pend")) and (choice.startswith("sl:") or choice in ("act:yes", "act:no")):
+                return jr(_public(await _act_turn(w, c, session, uid, choice)))
+            if text:
+                c.pop("slider", None)
+                c.pop("pend", None)
             if choice:
                 if not _chip_ok(c, choice):
                     raise err(400, "bad_choice", "That button isn't available any more.")
@@ -456,6 +508,7 @@ async def route(w, request, url, path, method, session):
             else:
                 turn = helper.reply(c, text, choice, extra_kb, _theme(body))
             say_lines, chips_out, step_out = turn["say"], turn["chips"], turn["step"]
+            blocks_out = []
             if c.get("type") == "appeal" and before_step == "a_why" and text and not choice and before_data.get("pid") and not turn.get("action"):
                 try:
                     rv = await _appeal_review(w, c, uid, text, c["flow"]["data"])
@@ -472,10 +525,22 @@ async def route(w, request, url, path, method, session):
             if asked_human:
                 c["human_asks"] = c.get("human_asks", 0) + 1
             attempts = max(c.get("ai_n", 0), int(c["flow"].get("good", 0)))
+            facts, kctx = "", None
+            if text and not choice and not turn["action"] and c.get("type") in ("help", "bug", "premium") and KNOW_RE.search(text) and not helper.SEVERE.search(text):
+                try:
+                    import knowledge
+                    facts, kctx = await knowledge.gather(w, session, text, [{"text": m["x"]} for m in c["msgs"] if m.get("f") in ("u", "b")][-6:])
+                except Exception as exc:
+                    print("knowledge failed:", type(exc).__name__, str(exc)[:200])
+                    kctx = None
+                if kctx and not kctx["servers"]:
+                    kctx = None
             if (text and not choice and not turn["action"] and c.get("type") in ("help", "bug", "premium")
                     and not helper.MILD.search(text) and not helper.SEVERE.search(text)):
                 ai_only = bool(w.owner_mode(session)) and bool(await w.store.get("supai:" + uid))
                 why = "the owner chose AI-only replies" if ai_only else helper.wrong_signal(text, prev_bot, (say_lines or [""])[0], same_step=(step_out == before_step))
+                if not why and kctx:
+                    why = "the person is asking about their servers, tiers, bans or settings and the real data is in <facts>"
                 if not why and asked_human:
                     why = "the person asked for a human"
                 if not why and before_step in ("offer", "confirm") and len(text.split()) >= 3 and helper.meaningful(text):
@@ -485,7 +550,7 @@ async def route(w, request, url, path, method, session):
                         import ai as _ai
                         tr = [{"who": "Person" if m.get("f") == "u" else "Rex", "text": m.get("x")} for m in c["msgs"] if m.get("f") in ("u", "b")][-10:]
                         r = await _ai.support_reply(w, {"type": c.get("type"), "name": c.get("name", "").split(" ")[0], "why": why, "transcript": tr,
-                                                        "asked_human": asked_human, "human_asks": c.get("human_asks", 0), "attempts": attempts,
+                                                        "asked_human": asked_human, "human_asks": c.get("human_asks", 0), "attempts": attempts, "facts": facts if kctx else "",
                                                         "kb": helper.kb_context([m["text"] for m in tr if m["who"] == "Person"][-3:][::-1] + [text], extra_kb)})
                     except Exception:
                         r = {"ok": False}
@@ -498,6 +563,29 @@ async def route(w, request, url, path, method, session):
                         chips_out, step_out = helper.ai_turn_after(c["flow"], human, text, r.get("yes", ""), r.get("no", ""))
                         say_lines = [r["say"]]            # when a person is needed the AI's own words already ask about the ticket
                         c["ai_n"] = c.get("ai_n", 0) + 1
+                        if kctx and not human:
+                            try:
+                                import knowledge
+                                from schema import index_schema
+                                if r.get("show"):
+                                    blocks_out += knowledge.build_blocks(r["show"], kctx)
+                                if r.get("slider") and kctx.get("target") and kctx.get("schema"):
+                                    spec = index_schema(kctx["schema"]).get(r["slider"])
+                                    if spec:
+                                        gid, rec = kctx["target"]
+                                        sb = knowledge.build_blocks("slider", kctx, spec=spec, current=(rec.get("values") or {}).get(spec["key"]))
+                                        if sb:
+                                            blocks_out += sb
+                                            c["slider"] = {"gid": gid, "key": spec["key"]}
+                                if r.get("change"):
+                                    pend, why2 = knowledge.prepare_action(w, session, kctx, r["change"]["key"], r["change"]["value"])
+                                    if pend:
+                                        c["pend"] = pend
+                                        chips_out = [(r.get("yes") or "Yes, change it", "act:yes"), (r.get("no") or "No thanks", "act:no")]
+                                    elif why2:
+                                        say_lines = [r["say"], why2]
+                            except Exception as exc:
+                                print("ai actions failed:", type(exc).__name__, str(exc)[:200])
                     elif asked_human and step_out in ("offer", "confirm") and before_step not in ("offer", "confirm") and attempts < 1 and c.get("human_asks", 0) < 3:
                         # no AI available: do not hand over on the first request
                         c["flow"]["data"], c["flow"]["step"] = before_data, before_step
@@ -506,6 +594,8 @@ async def route(w, request, url, path, method, session):
                         chips_out, step_out = list(p["chips"]), before_step
             for line in say_lines:
                 c["msgs"].append(_msg("b", line))
+            if blocks_out and c["msgs"] and c["msgs"][-1].get("f") == "b":
+                c["msgs"][-1]["b"] = blocks_out
             c["chips"] = [list(x) for x in chips_out]
             if step_out:
                 c["flow"]["step"] = step_out
