@@ -14,6 +14,19 @@
       ]
     },
     {
+      "id": "w-2026-12-10-support-fix",
+      "date": "2026-12-10",
+      "kind": "website",
+      "topic": "bug fixes",
+      "title": "Support chat: fewer errors",
+      "summary": "Fixed the \"internal error\" that could appear when you told Rex something.",
+      "items": [
+        "⚡ Rex's help answers are many times faster. Long or unusual messages could take so long that the server gave up.",
+        "🛟 If one reply ever fails, Rex now says so and keeps your chat open instead of showing an error.",
+        "💾 Support chats are saved in a faster, steadier place, so quick back-to-back messages can't clash."
+      ]
+    },
+    {
       "id": "w-2026-12-10-alerts2",
       "date": "2026-12-10",
       "kind": "website",

@@ -516,10 +516,22 @@ async def route(w, request, url, path, method, session):
             extra_kb = await _kb_extra(w)
             before_step, before_data = c["flow"].get("step"), json.loads(json.dumps(c["flow"].get("data") or {}))
             prev_bot = next((m["x"] for m in reversed(c["msgs"][:-1]) if m.get("f") == "b"), "")
-            if c.get("type") == "appeal" and before_step in ("a_id", "a_mismatch") and (text or (choice and choice != "noid")):
-                turn = await _appeal_id_turn(w, c, session, uid, text, choice)
-            else:
-                turn = helper.reply(c, text, choice, extra_kb, _theme(body))
+            try:
+                if c.get("type") == "appeal" and before_step in ("a_id", "a_mismatch") and (text or (choice and choice != "noid")):
+                    turn = await _appeal_id_turn(w, c, session, uid, text, choice)
+                else:
+                    turn = helper.reply(c, text, choice, extra_kb, _theme(body))
+            except H("HttpError"):
+                raise
+            except Exception as exc:                       # a bug in a premade reply must never kill the chat: say sorry and keep the same question open
+                print("helper failed:", type(exc).__name__, str(exc)[:200], "| step", before_step)
+                c["flow"]["data"], c["flow"]["step"] = before_data, before_step
+                try:
+                    p = helper._step_prompt(c["flow"])
+                    chips_keep = [list(x) for x in p["chips"]]
+                except Exception:
+                    chips_keep = [list(x) for x in c.get("chips") or []]
+                turn = {"say": ["Sorry, I tripped over that one. Could you say it another way, or pick one of the options below?"], "chips": chips_keep, "step": before_step, "action": None}
             say_lines, chips_out, step_out = turn["say"], turn["chips"], turn["step"]
             blocks_out = []
             if c.get("type") == "appeal" and before_step == "a_why" and text and not choice and before_data.get("pid") and not turn.get("action"):

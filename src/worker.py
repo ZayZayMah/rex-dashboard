@@ -205,7 +205,7 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -253,11 +253,19 @@ class Store:
             except Exception as err:
                 self.hub_error = type(err).__name__ + ": " + str(err)[:160]   # fall back to KV so the change is never lost
         payload = json.dumps(value, separators=(",", ":"))
-        if ttl:
-            options = to_js({"expirationTtl": max(60, int(ttl))}, dict_converter=Object.fromEntries)
-            await self.kv.put(key, payload, options)
-        else:
-            await self.kv.put(key, payload)
+        for attempt in (0, 1):
+            try:
+                if ttl:
+                    options = to_js({"expirationTtl": max(60, int(ttl))}, dict_converter=Object.fromEntries)
+                    await self.kv.put(key, payload, options)
+                else:
+                    await self.kv.put(key, payload)
+                return
+            except Exception as err:
+                if attempt:
+                    raise
+                print("kv put failed, retrying once:", key[:30], type(err).__name__, str(err)[:120])   # KV allows one write per second per key
+                await asyncio.sleep(1.1)
 
     async def put_nx(self, key, value, ttl=None):
         """Create a key only if it does not exist yet. Atomic when the Hub works. If the Hub is missing or errors, it falls back to KV
@@ -583,7 +591,9 @@ class Default(WorkerEntrypoint):
             body.update(err.extra)
             return json_response(body, err.status)
         except Exception as err:
-            print("unhandled error:", type(err).__name__, str(err)[:300])
+            print("unhandled error:", request.url.split("/api/")[-1][:60], type(err).__name__, str(err)[:300])
+            if "/api/support" in request.url:
+                return json_response({"error": "internal_error", "message": "Rex hit a snag on his end. Please try sending that again in a moment."}, 500)
             return json_response({"error": "internal_error", "message": "Something went wrong."}, 500)
 
     async def route(self, request):
