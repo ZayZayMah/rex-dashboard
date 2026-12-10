@@ -54,6 +54,7 @@
       case 'applyforms': return (v || []).length + ' form(s)';
       case 'channels': return (v || []).length + ' channel(s)';
       case 'levelroles': return (v || []).length + ' reward(s)';
+      case 'creators': return (v || []).length + ' creator(s)';
       case 'card': return v && v.layers && v.layers.length ? 'Image card on' : 'Off';
       case 'text': case 'url': { const s = String(v); return '"' + (s.length > 120 ? s.slice(0, 117) + '...' : s) + '"'; }
       default: return String(v);
@@ -433,6 +434,7 @@
       case 'card': return cardControl(spec, locked);
       case 'channels': return channelsControl(spec, locked);
       case 'levelroles': return levelRolesControl(spec, locked);
+      case 'creators': return window.rexCreators.control({ spec, locked, draft, set, guild, gid, tierOn, dirtyKeys });
       default: return h('span', { class: 'muted' }, 'Unsupported setting');
     }
   }

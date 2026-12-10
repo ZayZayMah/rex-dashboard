@@ -35,6 +35,7 @@ from workers import Response, WorkerEntrypoint
 import features
 import apply
 import roblox
+import creators
 import advent
 import boosts
 import providers
@@ -1173,6 +1174,10 @@ class Default(WorkerEntrypoint):
                 return await self.api_undo(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "panel" and method == "POST":
                 return await self.api_panel(request, url, session, gid)
+            if len(parts) == 5 and parts[4] == "creator-check" and method == "GET":
+                return await self.api_creator_check(url, session, gid)
+            if len(parts) == 5 and parts[4] == "alert-test" and method == "POST":
+                return await self.api_alert_test(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "redeem" and method == "POST":
                 return await self.api_redeem(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "transcripts" and method == "GET":
@@ -1468,6 +1473,32 @@ class Default(WorkerEntrypoint):
         await self.enqueue(gid, {"id": rid, "ts": now(), "by": user["id"], "byname": user["name"], "op": "publish_panel",
                                  "args": {"kind": kind, "channel": channel, "reason": clean_str(body.get("reason"), 200),
                                           "panel": clean_str(body.get("panel"), 12) if re.match(r"^[a-z0-9]{0,12}$", str(body.get("panel") or "")) else ""}})
+        return json_response({"queued": True, "id": rid}, status=202)
+
+    async def api_creator_check(self, url, session, gid):
+        user = session["user"]
+        self.guild_access(session, gid)
+        if rate_limited("cc:" + user["id"], 60, 60):
+            raise HttpError(429, "slow_down", "Slow down a little.")
+        q = {k: v[0] for k, v in parse_qs(url.query).items() if v}
+        res = await creators.check(self, str(q.get("platform") or ""), str(q.get("handle") or "")[:200], gid, user["id"])
+        return json_response(res)
+
+    async def api_alert_test(self, request, url, session, gid):
+        self.check_mutation(request, url, session)
+        user = session["user"]
+        self.guild_access(session, gid)
+        if rate_limited("at:" + user["id"], 10, 300):
+            raise HttpError(429, "slow_down", "That's a lot of tests. Wait a few minutes.")
+        if not await self.store.get("guild:" + gid):
+            raise HttpError(404, "bot_not_in_server", "REX is not in that server yet.")
+        body = await self.read_json(request, 512)
+        cid = body.get("id") if isinstance(body, dict) else None
+        kind = body.get("kind") if isinstance(body, dict) else None
+        if not isinstance(cid, str) or not re.match(r"^[a-f0-9]{8}$", cid) or kind not in ("live", "video"):
+            raise HttpError(400, "bad_request", "Pick a creator first.")
+        rid = secrets.token_hex(6)
+        await self.enqueue(gid, {"id": rid, "ts": now(), "by": user["id"], "byname": user["name"], "op": "alert_test", "args": {"id": cid, "kind": kind}})
         return json_response({"queued": True, "id": rid}, status=202)
 
     async def api_redeem(self, request, url, session, gid):

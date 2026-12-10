@@ -6,11 +6,12 @@ validates what the browser sends, using that pushed schema.
 """
 import json
 import re
+import secrets
 
 SNOWFLAKE = re.compile(r"^\d{15,25}$")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 TIERS = ("free", "premium", "priority", "ultra")
-TYPES = ("toggle", "text", "url", "number", "select", "channel", "role", "user", "tags", "tickettypes", "ticketpanels", "applyforms", "roles", "builder", "card", "channels", "levelroles")
+TYPES = ("toggle", "text", "url", "number", "select", "channel", "role", "user", "tags", "tickettypes", "ticketpanels", "applyforms", "roles", "builder", "card", "channels", "levelroles", "creators")
 TEXT_KINDS = ("text", "announcement")
 
 
@@ -156,6 +157,10 @@ def validate_value(spec, raw, guild):
         if not isinstance(raw, list) or len(raw) > int(spec.get("maxitems", 25)) or any(not isinstance(x, str) or x not in ids for x in raw):
             raise ValueError(f"{label}: pick existing text channels (up to {spec.get('maxitems', 25)}).")
         return list(dict.fromkeys(raw))
+
+    if kind == "creators":
+        import creators
+        return creators.clean_creators(raw, guild, label, spec, lambda: secrets.token_hex(4))
 
     if kind == "levelroles":
         ids = {r["id"] for r in guild.get("roles", [])}
