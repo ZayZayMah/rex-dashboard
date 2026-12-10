@@ -75,12 +75,39 @@
       }).catch((e) => box.replaceChildren(h('h3', {}, 'Email preferences'), h('p', { class: 'muted small' }, e.message)));
     }
     if (me.beta && me.beta.support) body.append(h('div', { class: 'well' }, h('h3', {}, 'Need help?'), h('p', { class: 'muted small' }, 'Chat with the Rex helper. If it cannot solve it, a real person joins.'), h('a', { class: 'btn', href: '/support' }, 'Open support chat')));
+    const fileIn = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+    const exportData = async () => {
+      const res = await fetch('/api/me/export', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || 'Could not export.');
+      const blob = await res.blob(), a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'rex-my-data.json'; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+    fileIn.addEventListener('change', async () => {
+      const f = fileIn.files && fileIn.files[0]; fileIn.value = '';
+      if (!f) return;
+      if (f.size > 20000) return toast('That file is too big to be a Rex data file.', 'bad');
+      try {
+        const data = JSON.parse(await f.text());
+        const r = await api('/api/me/import', { method: 'POST', body: { data } });
+        toast(r.changed ? 'Imported ' + r.changed + ' setting' + (r.changed === 1 ? '' : 's') + '.' : 'Nothing new to import.', 'good');
+        load();
+      } catch (e) { toast(e.name === 'SyntaxError' ? 'That is not a Rex data file.' : e.message, 'bad'); }
+    });
     body.append(h('div', { class: 'well' }, h('h3', {}, 'Your data'),
       h('p', { class: 'muted small' }, 'Rex keeps your Discord ID, name, avatar, email (if shared), the servers you can manage and your stats so the website can work. You can remove it at any time. Logging in again recreates a fresh record.'),
-      h('button', { class: 'btn danger sm', type: 'button', onclick: async () => {
-        if (!(await rexDialog.confirm('Delete your website data?', 'You will be logged out. Your XP in Discord servers is not affected.', 'Delete my data', true))) return;
-        try { await api('/api/me/delete', { method: 'POST', body: {} }); location.href = '/'; } catch (e) { toast(e.message, 'bad'); }
-      } }, 'Delete my website data')));
+      h('p', { class: 'muted small' }, 'Exporting saves your website preferences (like which emails you want) to a file. Your servers and personal details are never included.'),
+      h('div', { class: 'row', style: 'gap:10px;align-items:center;flex-wrap:wrap' },
+        h('button', { class: 'btn danger sm', type: 'button', onclick: async () => {
+          const pick = await rexDialog.choose('Delete your website data?', 'You will be logged out. Your XP in Discord servers is not affected. You can save a copy of your preferences first and import it later.', 'Delete my data', 'Download a copy, then delete', true);
+          if (!pick) return;
+          try {
+            if (pick === 'extra') await exportData();
+            await api('/api/me/delete', { method: 'POST', body: {} }); location.href = '/';
+          } catch (e) { toast(e.message, 'bad'); }
+        } }, 'Delete my website data'),
+        h('button', { class: 'btn ghost sm faint', type: 'button', title: 'Load a file you exported earlier', onclick: () => fileIn.click() }, 'Import data'),
+        fileIn)));
   }
 
   async function load() {

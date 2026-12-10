@@ -2,6 +2,18 @@
   "build": "65e06f56a7",
   "entries": [
     {
+      "id": "w-2026-12-10-export",
+      "date": "2026-12-10",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Export and import your data",
+      "summary": "You can now save a copy of your website preferences before deleting, and import it later.",
+      "items": [
+        "💾 Deleting your website data now offers \"Download a copy, then delete\".",
+        "📥 A small Import data button next to it loads a file you saved earlier. Exports never include your name, ID, email address or servers."
+      ]
+    },
+    {
       "id": "w-2026-12-10-alerts",
       "date": "2026-12-10",
       "kind": "website",
