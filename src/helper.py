@@ -20,20 +20,34 @@ def _n(s):
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9' ]+", " ", str(s).lower())).strip()
 
 
-def _lev(a, b):
-    if abs(len(a) - len(b)) > 2:
-        return 3
+def _lev(a, b, limit=3):
+    """Edit distance, giving up (returns limit + 1) as soon as it cannot be within `limit`. Kept cheap on purpose: this runs on a Worker."""
+    if abs(len(a) - len(b)) > limit:
+        return limit + 1
     prev = list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):
         cur = [i]
+        lo = i
         for j, cb in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+            v = min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb))
+            cur.append(v)
+            if v < lo:
+                lo = v
+        if lo > limit:
+            return limit + 1
         prev = cur
     return prev[-1]
 
 
 def _close(w, k):
-    return w == k or (len(w) >= 4 and _lev(w, k) <= (2 if len(w) >= 8 else 1))
+    if w == k:
+        return True
+    if len(w) < 4 or abs(len(w) - len(k)) > 2:
+        return False
+    t = 2 if len(w) >= 8 else 1
+    if w[0] != k[0] and w[-1] != k[-1] and w[1:2] != k[1:2]:      # a typo rarely changes the first letter, the last letter and the second letter all at once
+        return False
+    return _lev(w, k, t) <= t
 
 
 STOP = set("the a an to my i is it how do can what and of in on me you for with this that are does not im ive be was were have has had".split())
@@ -144,6 +158,9 @@ for _i, _it in enumerate(KB):
             _IDX.setdefault(_w, set()).add((_i, _j))
     _KEYW.append(_rows)
 _FUZZ = {}
+_BYLEN = {}
+for _k in _IDX:
+    _BYLEN.setdefault(len(_k), []).append(_k)
 
 
 def _vocab_hits(w):
@@ -152,7 +169,10 @@ def _vocab_hits(w):
         return _FUZZ[w]
     hits = [w] if w in _IDX else []
     if len(w) >= 4:
-        hits += [k for k in _IDX if k != w and abs(len(k) - len(w)) <= 2 and _close(w, k)]
+        for n in range(len(w) - 2, len(w) + 3):
+            hits += [k for k in _BYLEN.get(n, ()) if k != w and _close(w, k)]
+    if len(_FUZZ) > 4000:
+        _FUZZ.clear()               # unique typos would otherwise pile up in memory forever
     _FUZZ[w] = hits
     return hits
 
@@ -160,10 +180,11 @@ def _vocab_hits(w):
 WEAK = {"rex", "bot", "discord", "server", "servers"}
 
 
-def _score(words, kw, exact=False):
+def _score(words, kw, exact=False, near=None):
+    """near: every knowledge-base word the person's words could mean (worked out once per message). Without it each word is compared with each keyword."""
     if exact:
         return 3.0
-    hits = [k for k in kw if any(_close(w, k) for w in words)]
+    hits = [k for k in kw if (k in near if near is not None else any(_close(w, k) for w in words))]
     if not hits:
         return 0
     wt = lambda k: 0.3 if k in WEAK else 1.0
@@ -184,13 +205,15 @@ def find_answer(text, extra=None):
             if it["title"] == "Command " + m.group(1):
                 return it
     norm = _n(text)
-    cand = set()
-    for w in words:
+    cand, near = set(), set()
+    for w in words[:40]:                # a long message can't make this slow: only the first 40 words are looked at
         for k in _vocab_hits(w):
             cand |= _IDX[k]
+            near.add(k)
+    words = words[:40]
     best, score = None, 0
     for i, j in sorted(cand):
-        s = _score(words, _KEYW[i][j], _n(KB[i]["keys"][j]) == norm)
+        s = _score(words, _KEYW[i][j], _n(KB[i]["keys"][j]) == norm, near)
         if s > score:
             score, best = s, KB[i]
     for it in extra or []:       # answers the owners added themselves win ties because they are checked last with >=
