@@ -14,6 +14,21 @@
       ]
     },
     {
+      "id": "w-2026-12-10-alerts2",
+      "date": "2026-12-10",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Creator alerts: a card for every creator",
+      "summary": "Each creator now has their own big card with its own message, embed and live preview. TikTok and Kick are added.",
+      "items": [
+        "🪪 Every creator is a card with their picture, name and platform. Click it to edit. Switching a creator off greys the card out.",
+        "⌨️ The address is filled in for you (like www.tiktok.com/@), so you only type the username. It checks the name as you type: green if it exists, red if it doesn't, orange if the platform won't let Rex check.",
+        "🆕 New platforms: TikTok and Kick, next to YouTube and Twitch. TikTok and Kick block automated lookups sometimes, so those two are best effort.",
+        "✏️ Messages are per person now, not per platform: e.g. \"{person} when live on TikTok\" or \"{person} just uploaded a new TikTok video\". You can also change the text under the heading, the embed colour, the channel and the role to ping.",
+        "👀 A preview shows exactly what will be posted, using the creator's last upload (or a plain picture if Rex can't get one). Test buttons send the same thing to Discord."
+      ]
+    },
+    {
       "id": "w-2026-12-10-alerts",
       "date": "2026-12-10",
       "kind": "website",
