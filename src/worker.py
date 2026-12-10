@@ -1138,6 +1138,10 @@ class Default(WorkerEntrypoint):
             return await self.api_result(session, url)
         if path == "/api/me/delete" and method == "POST":
             return await self.api_delete_me(request, url, session)
+        if path == "/api/me/export" and method == "GET":
+            return await self.api_export_me(session)
+        if path == "/api/me/import" and method == "POST":
+            return await self.api_import_me(request, url, session)
         if path == "/api/upload" and method == "POST":
             return await self.api_upload(request, url, session)
         if path == "/api/transcript" and method == "DELETE":
@@ -1484,6 +1488,45 @@ class Default(WorkerEntrypoint):
         await self.enqueue(gid, {"id": rid, "ts": now(), "by": user["id"], "byname": user["name"], "op": "redeem",
                                  "args": {"code": code}})
         return json_response({"queued": True, "id": rid}, status=202)
+
+    async def api_export_me(self, session):
+        """A file with the person's own website preferences. It never holds their ID, name, email, avatar or servers, or anything
+        that could be turned into rewards or stats."""
+        uid = session["user"]["id"]
+        if rate_limited("export:" + uid, 6, 300):
+            raise HttpError(429, "slow_down", "Slow down.")
+        ep = (await self.get_user(uid) or {}).get("ep") or {}
+        known = {t["id"] for t in await features.get_tags(self)}
+        data = {"rex_export": 1, "created": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "about": "Your Rex website preferences. It has no name, ID, email address or servers in it. Import it on the Profile page.",
+                "email_preferences": {"tags": {k: bool(v) for k, v in (ep.get("tags") or {}).items() if k in known}, "push": bool(ep.get("push")), "all": bool(ep.get("update"))}}
+        return json_response(data, headers={"Content-Disposition": 'attachment; filename="rex-my-data.json"'})
+
+    async def api_import_me(self, request, url, session):
+        self.check_mutation(request, url, session)
+        uid = session["user"]["id"]
+        if rate_limited("import:" + uid, 6, 300):
+            raise HttpError(429, "slow_down", "Slow down.")
+        body = await self.read_json(request, 8192)
+        data = body.get("data") if isinstance(body, dict) else None
+        if not isinstance(data, dict) or data.get("rex_export") != 1 or not isinstance(data.get("email_preferences"), dict):
+            raise HttpError(400, "bad_file", "That isn't a Rex data file.")
+        ep_in = data["email_preferences"]
+        rec = await self.get_user(uid)
+        if rec is None:
+            raise HttpError(404, "no_account", "Log in again first, then import.")
+        tags = await features.get_tags(self)
+        before = json.dumps(rec.get("ep") or {}, sort_keys=True)
+        new = {"tags": ep_in.get("tags") if isinstance(ep_in.get("tags"), dict) else {}}
+        if "push" in ep_in:
+            new["push"] = bool(ep_in["push"])
+        if "all" in ep_in:
+            new["all"] = bool(ep_in["all"])
+        rec["ep"] = features._pref_apply(rec.get("ep"), new, tags)
+        changed = sum(1 for k, v in rec["ep"].get("tags", {}).items() if (json.loads(before).get("tags") or {}).get(k) != v)
+        changed += int(json.dumps(rec["ep"], sort_keys=True) != before and not changed)
+        await self.put_user(uid, rec)
+        return json_response({"ok": True, "changed": changed})
 
     async def api_delete_me(self, request, url, session):
         self.check_mutation(request, url, session)

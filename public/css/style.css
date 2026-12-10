@@ -1179,3 +1179,5 @@ html.app-mode .tab-sheet { align-content: start; }
 .restricted-rows { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; padding: 12px 14px; background: var(--deep); border: 1px solid var(--edge); border-radius: 12px; text-align: left; font-size: 14px; }
 .restricted-rows dt { color: var(--steel); } .restricted-rows dd { margin: 0; color: var(--ice); word-break: break-word; }
 .restricted-note { margin: 0; color: var(--steel); font-size: 14px; }
+
+.btn.faint { opacity: .55; font-weight: 500; } .btn.faint:hover, .btn.faint:focus-visible { opacity: 1; }

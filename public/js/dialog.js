@@ -3,7 +3,7 @@
 window.rexDialog = (function () {
   let host;
   function mount() { if (!host) { host = document.createElement('div'); host.className = 'dlg-host'; document.body.append(host); } return host; }
-  function open({ title, body, ok = 'OK', cancel = 'Cancel', danger = false, input = null }) {
+  function open({ title, body, ok = 'OK', cancel = 'Cancel', danger = false, input = null, extra = null }) {
     return new Promise((resolve) => {
       const prev = document.activeElement;
       const field = input ? h('input', { type: 'text', class: 'dlg-in', placeholder: input.placeholder || '', value: input.value || '', maxlength: input.maxlength || 200 }) : null;
@@ -12,7 +12,7 @@ window.rexDialog = (function () {
       const back = h('div', { class: 'dlg-back', onclick: (e) => { if (e.target === back) done(input ? null : false); } },
         h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
           h('h3', {}, title), body ? (typeof body === 'string' ? h('p', { class: 'muted' }, body) : body) : null, field,
-          h('div', { class: 'dlg-actions' }, cancel ? h('button', { type: 'button', class: 'btn ghost', onclick: () => done(input ? null : false) }, cancel) : null, okBtn)));
+          h('div', { class: 'dlg-actions' }, cancel ? h('button', { type: 'button', class: 'btn ghost', onclick: () => done(input ? null : false) }, cancel) : null, extra ? h('button', { type: 'button', class: 'btn ghost', onclick: () => done('extra') }, extra) : null, okBtn)));
       const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(input ? null : false); } else if (e.key === 'Enter' && !(e.target && e.target.tagName === 'BUTTON')) { e.preventDefault(); okBtn.click(); } };
       document.addEventListener('keydown', key, true);
       mount().append(back);
@@ -21,6 +21,8 @@ window.rexDialog = (function () {
   }
   return {
     confirm: (title, body, ok, danger) => open({ title, body, ok: ok || 'Confirm', danger: !!danger }),
+    /* three ways out: false (cancel), true (main button), 'extra' (the extra button) */
+    choose: (title, body, ok, extra, danger) => open({ title, body, ok: ok || 'Confirm', extra, danger: !!danger }),
     alert: (title, body) => open({ title, body, ok: 'Got it', cancel: null }),
     prompt: (title, body, opts) => open(Object.assign({ title, body, ok: 'Save', input: {} }, opts || {})),
   };
