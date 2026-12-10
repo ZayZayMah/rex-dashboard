@@ -139,7 +139,9 @@ def validate_value(spec, raw, guild):
         for item in raw:
             if not isinstance(item, str):
                 raise ValueError(f"{label} must contain only text.")
-            value = CONTROL.sub("", item).strip().lower()
+            value = CONTROL.sub("", item).strip()
+            if not spec.get("keepcase"):
+                value = value.lower()
             if not value:
                 continue
             if len(value) > int(spec.get("maxlen", 100)):

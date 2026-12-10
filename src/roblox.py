@@ -819,9 +819,21 @@ def clean_theme(raw):
     return out
 
 
-async def _rget(w, url):
+_PAUSE = {}
+
+
+async def _rget(w, url, key="all"):
+    """Public Roblox lookups. Rate limited so one game or server can't use up the budget (or get Rex blocked): a per-key cap per hour,
+    a cap for everything together, and a pause after Roblox says slow down. Far above what normal use needs (results are cached 30 minutes)."""
+    host = url.split("/")[2] if "//" in url else url
+    if time.time() < _PAUSE.get(host, 0):
+        return None
+    if H("rate_limited")("rbxext:" + str(key), 40, 3600) or H("rate_limited")("rbxext:all", 240, 60):
+        return None
     try:
         st, text = await H("http")("GET", url, {"Accept": "application/json"})
+        if st in (429, 503):
+            _PAUSE[host] = time.time() + 300
         return json.loads(text) if st == 200 else None
     except Exception:
         return None
@@ -839,19 +851,19 @@ async def _game_info(w, gid, seen):
     if cur and cur.get("placeId") == pid and _now() - int(cur.get("t", 0)) < 1800:
         return base
     info = dict(base, placeId=pid, t=_now())
-    u = await _rget(w, f"https://apis.roblox.com/universes/v1/places/{pid}/universe")
+    u = await _rget(w, f"https://apis.roblox.com/universes/v1/places/{pid}/universe", gid)
     uid_ = str((u or {}).get("universeId") or "")
     if uid_.isdigit():
         info["universe"] = uid_
-        g = await _rget(w, f"https://games.roblox.com/v1/games?universeIds={uid_}")
+        g = await _rget(w, f"https://games.roblox.com/v1/games?universeIds={uid_}", gid)
         d = ((g or {}).get("data") or [None])[0]
         if d:
             info.update(name=clean_str(d.get("name"), 80) or info["name"], desc=clean_str(d.get("description"), 600), playing=_int(d.get("playing"), 0, 10 ** 9),
                         visits=_int(d.get("visits"), 0, 10 ** 13), creator=clean_str((d.get("creator") or {}).get("name"), 60))
-        ic = await _rget(w, f"https://thumbnails.roblox.com/v1/games/icons?universeIds={uid_}&size=512x512&format=Png&isCircular=false")
+        ic = await _rget(w, f"https://thumbnails.roblox.com/v1/games/icons?universeIds={uid_}&size=512x512&format=Png&isCircular=false", gid)
         if ic and ic.get("data") and ic["data"][0].get("imageUrl"):
             info["icon"] = ic["data"][0]["imageUrl"]
-        th = await _rget(w, f"https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds={uid_}&size=768x432&format=Png&count=3")
+        th = await _rget(w, f"https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds={uid_}&size=768x432&format=Png&count=3", gid)
         try:
             info["thumbs"] = [x["imageUrl"] for x in th["data"][0]["thumbnails"] if x.get("imageUrl")][:3]
         except Exception:
