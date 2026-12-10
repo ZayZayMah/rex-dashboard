@@ -2,6 +2,19 @@
   "build": "65e06f56a7",
   "entries": [
     {
+      "id": "w-2026-12-10-alerts",
+      "date": "2026-12-10",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Creator alerts",
+      "summary": "Rex can post when a YouTube or Twitch creator goes live or uploads. No account linking needed.",
+      "items": [
+        "📣 New Creator alerts section: pick a channel, add YouTube and Twitch channels, and change the message. The alert is an embed with the thumbnail that links to the video or stream.",
+        "🔢 Free servers follow 3 creators, Premium 8, Priority 15, Ultra 30. Type /alerts in Discord to check what Rex found or send a test.",
+        "🚦 Every outside lookup (alerts, Roblox) is rate limited per server, so one busy server can never slow down or block the others."
+      ]
+    },
+    {
       "id": "w-2026-12-09-protection",
       "date": "2026-12-09",
       "kind": "website",

@@ -127,7 +127,7 @@
     const input = h('input', { type: 'text', id: 'f-' + spec.key, placeholder: 'Type and press Enter', disabled: locked ? true : null, maxlength: spec.maxlen || 100 });
     const chipsEl = h('div', { class: 'chips' });
     const paint = () => chipsEl.replaceChildren(...list.map((t, i) => h('button', { type: 'button', class: 'chip', title: 'Remove', disabled: locked ? true : null, onclick: () => { list.splice(i, 1); set(spec.key, list.slice()); paint(); } }, t, h('span', { class: 'n' }, 'x'))));
-    const add = () => { const v = input.value.trim().toLowerCase(); if (v && !list.includes(v) && list.length < (spec.maxitems || 50)) { list.push(v); set(spec.key, list.slice()); paint(); } input.value = ''; };
+    const add = () => { const v = spec.keepcase ? input.value.trim() : input.value.trim().toLowerCase(); if (v && !list.includes(v) && list.length < (spec.maxitems || 50)) { list.push(v); set(spec.key, list.slice()); paint(); } input.value = ''; };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(); } });
     input.addEventListener('blur', add);
     paint();
