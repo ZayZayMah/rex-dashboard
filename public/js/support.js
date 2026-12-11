@@ -43,12 +43,12 @@
     types = d.types; max = d.max || 3;
     const icons = { help: '💬', bug: '🐛', premium: '💎', appeal: '🔨', feedback: '💡' };
     const full = d.convs.length >= max;
-    root.replaceChildren(h('div', { class: 'page-head' }, h('h1', {}, 'Support'), h('p', { class: 'muted' }, 'Pick what you need. Rex will ask a few quick questions and answer what he can. If it needs a person, Rex opens a ticket for you.')),
+    root.replaceChildren(h('div', { class: 'page-head' }, h('h1', {}, 'Support'), h('p', { class: 'muted' }, 'What do you need help with?')),
       d.can_ai ? aiToggle(d.ai_only) : null,
       d.cooldown ? h('div', { class: 'notice' }, 'Support chat is paused for you for about ' + (d.cooldown > 5400 ? Math.ceil(d.cooldown / 3600) + ' hour(s)' : Math.ceil(d.cooldown / 60) + ' minute(s)') + '.') : null,
       full ? h('div', { class: 'notice' }, 'You have ' + max + ' chats. Close or delete one below before starting another.') : null,
       h('div', { class: 'sup-types' }, Object.entries(d.types).filter(([k]) => k !== 'feedback').map(([k, name]) => h('button', { class: 'sup-type', type: 'button', disabled: !!d.cooldown || full, onclick: () => start(k) }, h('span', { class: 'ic' }, icons[k] || '💬'), h('b', {}, name)))),
-      h('div', { class: 'frame', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px' }, h('span', { class: 'ic', style: 'font-size:28px' }, '💡'), h('div', { style: 'flex:1;min-width:200px' }, h('b', {}, 'Feedback'), h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'One permanent chat for ideas and suggestions. It never closes and doesn\'t count towards your ' + max + ' chats.')), h('button', { class: 'btn', type: 'button', disabled: !!d.cooldown, onclick: () => start('feedback') }, d.feedback ? 'Open feedback chat' : 'Start feedback chat')),
+      h('div', { class: 'frame', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px' }, h('span', { class: 'ic', style: 'font-size:28px' }, '💡'), h('div', { style: 'flex:1;min-width:200px' }, h('b', {}, 'Feedback'), h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Ideas and suggestions.')), h('button', { class: 'btn', type: 'button', disabled: !!d.cooldown, onclick: () => start('feedback') }, d.feedback ? 'Open feedback chat' : 'Start feedback chat')),
       d.convs.length ? h('div', { class: 'frame' }, h('h3', {}, 'Your chats'), h('div', { class: 'sup-list' }, d.convs.map((c) => h('button', { type: 'button', class: 'sup-row', onclick: () => openConv(c.id) }, h('b', {}, d.types[c.type] || 'Help'), h('span', { class: 'pill ' + pillClass(c) }, c.label), h('small', { class: 'muted' }, timeAgo(c.updated)))))) : null);
   }
   // Owner mode only, and only for that owner: send every text message to the AI instead of waiting for the premade replies to slip up.
@@ -61,7 +61,7 @@
       b.disabled = false;
     });
     return h('div', { class: 'frame', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px' }, h('div', { style: 'flex:1;min-width:200px' }, h('b', {}, 'Owner: AI-only replies'),
-      h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Only for you. Rex answers your typed messages with the AI instead of the premade replies (buttons still work). Uses free AI allowance, and falls back to premade replies when it runs out.')), b);
+      h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Typed messages go to the AI.')), b);
   }
   async function start(type) { try { show(await api('/api/support/new', { method: 'POST', body: { type, theme: theme() } })); } catch (e) { toast(e.message, 'bad'); } }
   async function openConv(id) { try { show(await api('/api/support/' + id)); } catch (e) { toast(e.message, 'bad'); } }
@@ -71,9 +71,15 @@
     const log = h('div', { class: 'chat-log', 'aria-live': 'polite' });
     const input = h('textarea', { rows: 1, maxlength: 600, placeholder: 'Type a message...', 'aria-label': 'Message' });
     const send = h('button', { class: 'btn', type: 'button' }, 'Send');
+    const inBox = h('div', { class: 'chat-in' }, input, send);
     const status = h('div', { class: 'chat-status' });
     const chips = h('div', { class: 'chips' });
     const actions = h('div', { class: 'chat-actions' });
+    const idIn = h('input', { type: 'text', maxlength: 6, class: 'id-in', placeholder: 'aB3dE', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Punishment ID' });
+    const idGo = h('button', { class: 'btn', type: 'button' }, 'Continue');
+    const idBox = h('div', { class: 'id-box', hidden: true }, h('b', {}, '#'), idIn, idGo);
+    const sendId = () => { const v = idIn.value.replace(/^#/, '').trim(); if (!/^[A-Za-z0-9]{5}$/.test(v)) { idBox.classList.add('bad'); return; } idBox.classList.remove('bad'); submit('#' + v); };
+    idGo.onclick = sendId; idIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); sendId(); } }); idIn.addEventListener('input', () => idBox.classList.remove('bad'));
     const typing = h('div', { class: 'msg b typing', hidden: true }, h('img', { class: 'av rex', src: LOGO, alt: '' }), h('div', { class: 'bd' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i'))));
     const blocks = (list, live) => (list || []).map((b) => {
       if (b.t === 'table') return h('div', { class: 'rb' }, b.title ? h('div', { class: 'rb-t' }, b.title) : null,
@@ -86,11 +92,14 @@
         const ends = h('div', { class: 'rb-ends' }, h('span', {}, b.names ? b.names[0] : String(b.min)), h('span', {}, b.names ? b.names[b.names.length - 1] : String(b.max)));
         return h('div', { class: 'rb' }, h('div', { class: 'rb-t' }, b.label || 'Pick a level', ' ', val), inp, ends,
           h('button', { type: 'button', class: 'btn sm', disabled: !live || busy, onclick: () => submit('', 'sl:' + inp.value) }, 'Use this')); }
+      if (b.t === 'select') { const sel = h('select', { disabled: !live || busy, 'aria-label': b.title || 'Pick one' }, ...b.options.map((o, i) => h('option', { value: String(i) }, o)));
+        return h('div', { class: 'rb' }, b.title ? h('div', { class: 'rb-t' }, b.title) : null, h('div', { class: 'rb-pick' }, sel, h('button', { type: 'button', class: 'btn sm', disabled: !live || busy, onclick: () => submit('', 'sel:' + sel.value) }, 'Use this'))); }
+      if (b.t === 'links') return h('div', { class: 'rb-links' }, ...b.items.map(([l, u]) => { const s = safeHref(u); return s ? h('a', { class: 'btn sm', href: s }, l) : null; }));
       return null; });
-    const row = (m, live) => {
+    const row = (m, live, cont) => {
       if (m.f === 'd') return h('div', { class: 'divider' }, h('span', {}, m.x));
       const tm = new Date(m.t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      return h('div', { class: 'msg ' + m.f }, avatar(m),
+      return h('div', { class: 'msg ' + m.f + (cont ? ' cont' : '') }, avatar(m),
         h('div', { class: 'bd' }, h('div', { class: 'who' }, m.f === 'u' ? me.user.name : m.f === 's' ? 'Rex team' : 'Rex', h('small', {}, ' ' + tm)),
           h('div', { class: 'tx' }, md(m.x)), ...blocks(m.b, live), m.u ? h('a', { class: 'btn sm discord', href: m.u, target: '_blank', rel: 'noopener noreferrer', style: 'margin-top:8px' }, m.u.includes('/channels/') ? 'Open my ticket' : 'Join the Rex server') : null));
     };
@@ -99,14 +108,27 @@
       const msgs = full.msgs || [];
       if (msgs.length < shown) { log.replaceChildren(); shown = 0; }
       typing.remove();
-      msgs.slice(shown).forEach((m, i) => log.append(row(m, !!full.slider && shown + i === msgs.length - 1)));
+      msgs.slice(shown).forEach((m, i) => { const k = shown + i, p = msgs[k - 1]; log.append(row(m, (!!full.slider || !!(full.input && full.input.mode === 'buttons')) && k === msgs.length - 1, !!p && p.f === m.f && m.f !== 'd')); });
       if (msgs.length !== shown) log.scrollTop = log.scrollHeight;
       shown = msgs.length; current = full;
       const closed = full.status === 'closed', locked = full.locked;
+      const im = (full.input && full.input.mode) || 'text', hideBox = closed || im === 'buttons' || im === 'none' || im === 'other' || im === 'id';
+      inBox.hidden = hideBox; idBox.hidden = closed || im !== 'id';
       input.disabled = send.disabled = locked || busy;
-      input.placeholder = closed ? 'This chat is closed, you can\'t send messages' : full.phase === 'opening' ? 'Rex is opening your ticket...' : locked ? 'Use the buttons above' : 'Type a message...';
+      input.placeholder = closed ? 'This chat is closed, you can\'t send messages' : full.phase === 'opening' ? 'Rex is opening your ticket...' : locked ? 'Use the buttons above' : im === 'other' ? 'Something else' : 'Type a message...';
       status.replaceChildren(h('span', { class: 'dot ' + (closed ? 'off' : 'on') }), full.label || (closed ? 'Closed' : 'Open'));
-      chips.replaceChildren(...((!closed && full.chips) || []).map(([label, value]) => h('button', { type: 'button', class: 'chip' + (String(value).startsWith('pun:') ? ' big' : ''), disabled: busy, onclick: () => submit('', value) }, label)));
+      const oth = im === 'other' ? full.input.other : null;
+      const mk = ([label, value]) => {
+        if (value === oth) { const ti = h('input', { type: 'text', maxlength: 300, placeholder: full.input.placeholder || 'Something else', 'aria-label': 'Something else', disabled: busy });
+          const go = h('button', { type: 'button', class: 'go', 'aria-label': 'Send', disabled: busy }, '\u2192');
+          const fire = () => { if (ti.value.trim()) submit(ti.value); };
+          ti.addEventListener('input', () => wrap.classList.toggle('has', !!ti.value.trim())); ti.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); fire(); } }); go.onclick = fire;
+          const wrap = h('div', { class: 'chip-input' }, ti, go); return wrap; }
+        return h('button', { type: 'button', class: 'chip' + (String(value).startsWith('pun:') ? ' big' : ''), disabled: busy, onclick: () => submit('', value) }, label);
+      };
+      chips.className = 'chips' + (full.chips && full.chips.length > 3 ? ' stack' : '');
+      chips.replaceChildren(...((!closed && full.chips) || []).map(mk));
+      if (im === 'id') idIn.value = '';
       actions.replaceChildren(
         (!closed && full.type !== 'feedback') ? h('button', { class: 'btn ghost sm', type: 'button', onclick: closeChat }, 'End chat') : null,
         full.type === 'feedback' ? h('button', { class: 'btn ghost sm', type: 'button', onclick: home }, 'Back to support') : null,
@@ -117,14 +139,14 @@
     async function submit(text, choice) {
       if (busy) return;
       text = (text || '').trim(); if (!text && !choice) return;
-      busy = true; send.disabled = input.disabled = true; chips.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      busy = true; send.disabled = input.disabled = idIn.disabled = idGo.disabled = true; chips.querySelectorAll('button').forEach((b) => { b.disabled = true; });
       if (!choice) input.value = '';
       // show their message at once, Rex "types" for a moment, then the reply arrives
-      const label = choice ? ((current.chips.find((x) => x[1] === choice) || [])[0] || choice) : text;
+      const label = choice ? ((current.chips.find((x) => x[1] === choice) || [])[0] || (/^(sel|sl):/.test(choice) ? choice.replace(/^sel:/, 'Server ').replace(/^sl:/, 'Level ') : choice)) : text;
       log.append(row({ f: 'u', t: Date.now() / 1000, x: label })); log.append(typing); typing.hidden = false; log.scrollTop = log.scrollHeight;
       try {
         const [full] = await Promise.all([api('/api/support/' + current.id + '/msg', { method: 'POST', body: choice ? { choice, theme: theme() } : { text, theme: theme() } }), new Promise((r) => setTimeout(r, 650))]);
-        busy = false; shown = Math.max(0, shown); log.replaceChildren(); shown = 0; paint(full);
+        busy = false; idIn.disabled = idGo.disabled = false; shown = Math.max(0, shown); log.replaceChildren(); shown = 0; paint(full);
       } catch (e) { busy = false; toast(e.message, 'bad'); if (!choice) input.value = text; try { log.replaceChildren(); shown = 0; paint(await api('/api/support/' + current.id)); } catch (x) { /* ignore */ } }
       input.focus();
     }
@@ -134,7 +156,7 @@
     function schedule() { if (polling) return; polling = setTimeout(async () => { polling = null; if (!current) return; try { const f = await api('/api/support/' + current.id); if (f.msgs.length !== shown || f.phase !== current.phase) paint(f); else schedule(); } catch (e) { /* ignore */ } }, 2000); }
     send.onclick = () => submit(input.value);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(input.value); } });
-    root.replaceChildren(h('div', { class: 'chat' }, h('div', { class: 'chat-head' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: home }, '< Back'), h('img', { class: 'av rex sm', src: LOGO, alt: '' }), h('b', {}, 'Rex'), h('span', { class: 'muted small' }, types[c.type] || 'Support')), log, chips, status, h('div', { class: 'chat-in' }, input, send), actions));
+    root.replaceChildren(h('div', { class: 'chat' }, h('div', { class: 'chat-head' }, h('button', { class: 'btn ghost sm', type: 'button', onclick: home }, '< Back'), h('img', { class: 'av rex sm', src: LOGO, alt: '' }), h('b', {}, 'Rex'), h('span', { class: 'muted small' }, types[c.type] || 'Support')), log, chips, status, idBox, inBox, actions));
     paint(c);
     timer = setInterval(async () => { if (document.hidden || !current || busy) return; try { const f = await api('/api/support/' + current.id); if (f.msgs.length !== shown || f.status !== current.status || f.label !== current.label || f.phase !== current.phase) { log.replaceChildren(); shown = 0; paint(f); } } catch (e) { /* ignore */ } }, 3000);
   }

@@ -371,8 +371,8 @@ def _first(typ):
         return _turn(["What kind of problem is it?"], [("A command", "command"), ("The website / dashboard", "website"), ("Rex is offline", "offline"), ("Something else", "other")], "b_kind")
     if typ == "premium":
         return _turn(["What's going on with Premium?"], [("Redeem a code", "redeem"), ("My code isn't working", "badcode"), ("I paid but no Premium", "paid"), ("What does it include?", "info"), ("Something else", "other")], "p_issue")
-    return _turn(["Appeals here are for **Rex-related** punishments only (from Rex, the official server or this website). Do you have a **punishment ID**? It looks like `#aB3dE` and is in the message you were sent. Type it, or press one of your recent punishments below."],
-                 [("I don't have an ID", "noid")], "a_id")
+    return _turn(["Appeals here are for **Rex-related** punishments only (from Rex, the official server or this website). You need the **punishment ID** to appeal. It looks like `#aB3dE` and is in the message you were sent. Type it, or press one of your recent punishments below."],
+                 [], "a_id")
 
 
 def _appeal_what():
@@ -493,7 +493,7 @@ def _step_prompt(f):
                 "p_what": _turn(["What happened? For example the message you saw, or roughly when you paid."])}.get(s, _first(typ))
     if typ == "appeal":
         return {"a_id": _first("appeal"),
-                "a_mismatch": _turn(["That punishment isn't linked to your account. Do you want to continue anyway? The team will be told."], [("Yes, continue", "yes"), ("No, enter another ID", "no")]),
+                "a_mismatch": _turn(["That punishment isn't linked to your account. Continue anyway?"], [("Yes, continue", "yes"), ("No, enter another ID", "no")]),
                 "a_done": _turn(["Everything for this appeal is done. Start a new chat if you need anything else."]),
                 "a_what": _appeal_what(),
                 "a_scope": _turn(["Is it a **server** that's blacklisted, or your own **account**?"], [("My server", "server"), ("My account", "account")]),
@@ -880,12 +880,8 @@ def _s_p_issue(f, typ, d, text, is_choice, choice, kind, extra_kb):
 
 # ---- appeal
 def _s_a_id(f, typ, d, text, is_choice, choice, kind, extra_kb):
-    """The server looks IDs up (it needs the database), so only 'I don't have an ID' reaches the script: that starts the older, ID-less appeal questions."""
-    if is_choice and choice == "noid":
-        f["step"] = "a_what"
-        _add_sum(d, "Punishment ID", "None given")
-        return _turn(["That's okay, I'll take the details instead."] + _appeal_what()["say"], _appeal_what()["chips"], "a_what")
-    return _again(f, "Type the ID (it looks like `#aB3dE`, upper and lower case matter) or press **I don't have an ID**.")
+    """The server looks IDs up (it needs the database); the script only repeats what is needed."""
+    return _again(f, "I need the ID to go on. It looks like `#aB3dE` (upper and lower case matter).")
 
 
 def _s_a_what(f, typ, d, text, is_choice, choice, kind, extra_kb):
@@ -964,7 +960,7 @@ def _fb_take(f, d, text, extra_kb):
 
 def _s_fb_start(f, typ, d, text, is_choice, choice, kind, extra_kb):
     if choice == "fb_info":
-        return _turn(["I first check whether Rex already does what you're asking for, and show you how if so. If it's new, your idea is saved on the team's feedback list where the owners can read it. You can send as many as you like."], [("New suggestion", "fb_new")], "fb_start")
+        return _turn(["I check whether Rex already does it and show you how. If it's new, I send your idea to the team. Send as many as you like."], [("New suggestion", "fb_new")], "fb_start")
     if choice == "fb_new" or (not is_choice and kind == "yes"):
         d.clear()
         f["step"] = "fb_text"

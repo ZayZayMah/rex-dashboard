@@ -170,6 +170,25 @@ def _yn(b):
     return "Yes" if b else "No"
 
 
+def pick_server_block(ctx):
+    """A dropdown of the servers this person may use. Returns (block, labels) - the labels are what the chat remembers for 'sel:<n>'."""
+    names = [str(r.get("name"))[:40] for _, r in (ctx.get("servers") or [])[:25]]
+    if len(names) < 2:
+        return None, []
+    return {"t": "select", "title": "Which server?", "options": names}, names
+
+
+def open_block(ctx, key):
+    """A button to the dashboard page that holds a setting (only for a server they can reach)."""
+    tgt = ctx.get("target")
+    if not tgt or not ctx.get("schema"):
+        return None
+    for sec in ctx["schema"].get("sections", []):
+        if any(s.get("key") == key for s in sec.get("settings", [])):
+            return {"t": "links", "items": [["Open " + str(sec.get("name") or "the page")[:30], "/server?id=%s#%s" % (tgt[0], sec.get("id"))]]}
+    return None
+
+
 def build_blocks(show, ctx, setting_key=None, spec=None, current=None):
     """Tables, bars and sliders made from real data only."""
     servers = ctx.get("servers") or []

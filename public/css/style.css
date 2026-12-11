@@ -628,7 +628,7 @@ html[data-theme='christmas'] .tabs button { background: #fff; color: var(--steel
 .chat { display: grid; gap: 10px; }
 .chat-head { display: flex; align-items: center; gap: 12px; }
 .chat-log { height: min(56vh, 520px); overflow-y: auto; background: rgba(0, 0, 0, .22); border: 1px solid var(--edge); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
-.imsg { display: flex; gap: 10px; align-items: flex-start; max-width: 92%; }
+.msg, .imsg { display: flex; gap: 10px; align-items: flex-start; max-width: 92%; }
 .msg .av { width: 34px; height: 34px; border-radius: 50%; background: var(--plate); border: 1px solid var(--edge2); display: grid; place-items: center; font-weight: 700; flex: none; }
 .msg.u { align-self: flex-end; flex-direction: row-reverse; } .msg.u .bd { background: rgba(var(--glow), .2); }
 .msg .bd { background: var(--plate); border-radius: 14px; padding: 8px 12px; min-width: 0; }
@@ -1236,3 +1236,36 @@ html.app-mode .tab-sheet { align-content: start; }
 
 .crx input[type=color] { width: 56px; height: 36px; padding: 2px; border-radius: 8px; border: 1px solid var(--edge); background: var(--ink); cursor: pointer; flex: none; }
 .crx-row .field-l { white-space: nowrap; }
+
+/* ---- Support chat v2: grouped messages, button-only questions, small inputs ---- */
+.msg.cont { margin-top: -8px; }
+.msg.cont .av, .msg.cont .av + * { }
+.msg.cont > .av { visibility: hidden; height: 0; }
+.msg.cont .who { display: none; }
+.msg.u .av { margin-left: 2px; }
+.msg.b .bd, .msg.s .bd { max-width: min(560px, 100%); }
+.msg .tx.short { }
+.chat-in[hidden], .chat-in.off { display: none; }
+.chips.stack { flex-direction: column; align-items: stretch; }
+.chips.stack .chip { text-align: left; border-radius: 14px; padding: 12px 16px; }
+.chip-input { display: inline-flex; align-items: center; gap: 6px; border: 1px dashed var(--arc); border-radius: 999px; padding: 3px 4px 3px 14px; background: transparent; }
+.chip-input:focus-within { border-style: solid; background: rgba(var(--glow), .08); }
+.chip-input input { border: 0; background: transparent; color: var(--ice); font: inherit; font-size: 14px; min-width: 120px; width: 150px; outline: none; padding: 5px 0; }
+.chip-input input::placeholder { color: var(--arc); opacity: .9; }
+.chip-input button { border: 0; border-radius: 999px; width: 30px; height: 30px; background: var(--arc); color: #031; font-weight: 700; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .15s; }
+.chip-input.has button { opacity: 1; pointer-events: auto; }
+.id-in { display: inline-flex; align-items: center; gap: 8px; }
+.id-box { display: inline-flex; align-items: center; border: 2px solid var(--edge2); border-radius: 12px; background: var(--ink); padding: 0 12px; transition: border-color .15s; }
+.id-box:focus-within { border-color: var(--arc); }
+.id-box.bad { border-color: var(--bad); }
+.id-box b { color: var(--arc); font: 700 20px var(--mono); }
+.id-box input { border: 0; background: transparent; color: var(--ice); font: 700 20px var(--mono); letter-spacing: .12em; width: 6.4ch; padding: 10px 0 10px 4px; outline: none; text-transform: none; }
+.rb-pick { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rb-pick select { flex: 1; min-width: 160px; padding: 9px 10px; border-radius: 10px; background: var(--ink); border: 1px solid var(--edge); color: var(--ice); font: inherit; }
+.rb-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.rb-links a { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--arc); color: var(--arc); text-decoration: none; font-weight: 600; font-size: 14px; }
+.rb-links a:hover { background: var(--arc); color: #031; }
+.typing .bd { padding: 10px 14px; }
+.typing .dots i { width: 8px; height: 8px; background: var(--arc); }
+.id-box[hidden], .chat-in[hidden], .chips:empty { display: none !important; }
+.id-box { margin: 8px 0; }

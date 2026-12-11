@@ -72,7 +72,7 @@ E("Mod log setup", "set mod log|mod log channel|moderation log|set up mod log|wh
 
 # ------------------------------------------------------------------------------------------------ update log
 E("Updates page", "updates page|/updates|where are the updates|website updates|new features page|bug fixes page|premade page|premade email|update email|what's new page|whats new page|minor fixes|where can i see new features|edit the updates page",
-  "The [Updates page](/updates) lists new features (kept for 30 days) with Read more links to /pages/{topic}, and the minor fixes at the bottom. It fills itself each time Rex or the website is updated. Owners can edit it in Owner → Updates, and the premade Updates / Bug fixes pages and emails sit under *Premade* in the page and email builders.",
+  "The [Updates page](/updates) lists new features (kept for 30 days) with Read more links to /pages/{topic}, and the minor fixes at the bottom. It fills itself each time Rex or the website is updated.",
   "Open [/updates](/updates) for the newest features and fixes. Owners: Owner → Updates edits the entries; Pages and Email tabs hold the premade versions, which keep updating until you edit them by hand (press *Follow updates again* to re-sync).")
 E("Update log", "update log|updates|changelog|change log|what changed|latest update|new features|release notes|patch notes|whats new|what's new|recent changes|update log not updating|update log empty|update log outdated",
   "The update log now fills itself from every bot and website release, even small ones, and shows them newest first. An owner can post it in a channel with `/ownertools` and it keeps editing itself every minute.",
@@ -101,7 +101,7 @@ E("Feedback", "feedback|suggestion|suggest a feature|feature request|report a bu
   "Tell me your feedback right here. I'll keep the chat open as long as you want to add more, and pass it to the team.",
   "Suggestions and bug reports are welcome. Type them here and say *done* when finished.")
 E("Backup restore", "backup|restore settings|export settings|import settings|save my config|copy settings to another server|clone settings|migrate settings|settings backup",
-  "Use the Dashboard's activity log to undo changes. Owners can export/import config with the owner tools, and many pages let you copy values by hand to a second server.",
+  "Use the Dashboard's activity log to undo changes. Many pages let you copy values by hand to a second server.",
   "There's no one-click clone yet; settings are per server. The activity log lets you roll back recent changes.")
 E("Data privacy", "privacy|what data does rex store|data stored|delete my data|gdpr|do you store messages|privacy policy|personal data|data deletion|remove my data",
   "See the [Privacy Policy](/docs/privacy). Rex stores settings and the minimum it needs to work. Ask staff through a ticket to delete your data.",
