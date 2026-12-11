@@ -53,12 +53,25 @@ def tier_text(rec):
 
 
 def pick_target(servers, text, transcript):
-    """The server the person is talking about: named in their words, or their only server."""
-    blob = (str(text or "") + " " + " ".join(str(m.get("text", "")) for m in (transcript or [])[-6:])).lower()
-    for gid, rec in servers:
-        name = str(rec.get("name") or "").lower().strip()
-        if len(name) >= 3 and name in blob:
-            return gid, rec
+    """The server the person is talking about. Only THEIR words count (Rex's own messages list every server), newest first;
+    a small typo in a name still counts. Falls back to their only server."""
+    import difflib
+    said = [str(text or "")] + [str(m.get("text", "")) for m in reversed(transcript or []) if m.get("f", "u") == "u"][:5]
+    for blob in said:
+        blob = blob.lower()
+        for gid, rec in servers:
+            name = str(rec.get("name") or "").lower().strip()
+            if len(name) >= 3 and name in blob:
+                return gid, rec
+        words = re.findall(r"[a-z0-9']+", blob)[-80:]
+        for gid, rec in servers:
+            name = re.sub(r"[^a-z0-9' ]+", " ", str(rec.get("name") or "").lower()).split()
+            if not name or len("".join(name)) < 5:
+                continue
+            n = len(name)
+            for i in range(len(words) - n + 1):
+                if difflib.SequenceMatcher(None, " ".join(words[i:i + n]), " ".join(name)).ratio() >= 0.86:
+                    return gid, rec
     if len(servers) == 1:
         return servers[0]
     return None
@@ -108,7 +121,7 @@ async def bans_for(w, session, servers):
     return out
 
 
-async def gather(w, session, text, transcript):
+async def gather(w, session, text, transcript, prefer=None):
     """Everything the AI is allowed to know for this message. Returns (facts_text, ctx) - ctx is kept to build blocks/actions."""
     owner = w.owner_mode(session)
     servers = await servers_for(w, session)
@@ -126,8 +139,11 @@ async def gather(w, session, text, transcript):
     for gid, rec in servers[:20]:
         lines.append("- %s | %s | %s" % (rec.get("name"), rec.get("member_count", 0), tier_text(rec)))
     tgt = pick_target(servers, text, transcript)
+    if not tgt and prefer:
+        tgt = next(((g, r) for g, r in servers if g == prefer), None)       # still talking about the same server as before
     if tgt:
         ctx["target"] = tgt
+        lines.append("The server they are talking about: " + str(tgt[1].get("name")) + ".")
     elif len(servers) > 1:
         lines.append("They manage several servers and did not say which one: ask which, before changing anything.")
     bans = await bans_for(w, session, servers)
@@ -140,7 +156,7 @@ async def gather(w, session, text, transcript):
     schema = await w.get_schema()
     ctx["schema"] = schema
     if schema:
-        found = setting_matches(schema, text + " " + " ".join(str(m.get("text", "")) for m in (transcript or [])[-2:]))
+        found = setting_matches(schema, text + " " + " ".join(str(m.get("text", "")) for m in (transcript or [])[-4:]))
         if found:
             vals = (ctx["target"][1].get("values") if ctx["target"] else None) or {}
             ctx["setting"] = found[0]
