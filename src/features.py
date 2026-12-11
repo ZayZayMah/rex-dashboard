@@ -138,6 +138,18 @@ def _input_mode(c):
     return {"mode": "text"}
 
 
+def _fit_length(lines, mode, src=None):
+    """Owner setting: short keeps only the first sentence of premade replies (and drops bold); normal/detailed leave them as written."""
+    if mode != "short" or src == "ai":
+        return lines
+    out = []
+    for s in lines[:2]:
+        s = s.replace("**", "")
+        m = re.match(r"^(.{20,}?[.!?])(\s|$)", s.replace("\n", " "))
+        out.append(m.group(1) if m and len(s) > 140 else s)
+    return out
+
+
 def _msg(frm, text, url=None, blocks=None):
     m = {"f": frm, "t": H("now")(), "x": H("clean_str")(text, 1800 if frm in ("b", "d") else MAX_MSG)}
     if url:
@@ -432,7 +444,17 @@ async def route(w, request, url, path, method, session):
         convs = [r for r in convs if r["type"] != "feedback"]
         cool = await _cool(w, uid)
         can_ai = bool(w.owner_mode(session))
-        return jr({"can_ai": can_ai, "ai_only": bool(can_ai and await w.store.get("supai:" + uid)), "feedback": fb[0]["id"] if fb else "", "convs": convs[:MAX_CHATS], "cooldown": max(0, int(cool["until"] - H("now")())) if cool else 0, "types": SUPPORT_TYPES, "max": MAX_CHATS})
+        return jr({"can_ai": can_ai, "ai_only": bool(can_ai and await w.store.get("supai:" + uid)), "length": (await w.store.get("sup:len")) or "normal", "feedback": fb[0]["id"] if fb else "", "convs": convs[:MAX_CHATS], "cooldown": max(0, int(cool["until"] - H("now")())) if cool else 0, "types": SUPPORT_TYPES, "max": MAX_CHATS})
+    if tail == ["length"] and method == "POST":
+        w.check_mutation(request, url, session)
+        if not w.owner_mode(session):
+            raise err(403, "forbidden", "Only owners in owner mode can change this.")
+        body = await w.read_json(request, 256)
+        v = body.get("length") if isinstance(body, dict) else None
+        if v not in ("short", "normal", "detailed"):
+            raise err(400, "bad_request", "Pick short, normal or detailed.")
+        await w.store.put("sup:len", v)
+        return jr({"ok": True, "length": v})
     if tail == ["aimode"] and method == "POST":
         w.check_mutation(request, url, session)
         if not w.owner_mode(session):
@@ -619,10 +641,11 @@ async def route(w, request, url, path, method, session):
                 if why and c.get("ai_n", 0) < (60 if ai_only else (20 if thread else 6)) and not H("rate_limited")("supai:" + uid, 60 if ai_only else (40 if thread else 12), 3600):
                     try:
                         import ai as _ai
+                        c["_len"] = (await w.store.get("sup:len")) or "normal"
                         tr = [{"who": "Person" if m.get("f") == "u" else "Rex", "text": m.get("x")} for m in c["msgs"] if m.get("f") in ("u", "b")][-14:]
                         r = await _ai.support_reply(w, {"type": c.get("type"), "name": c.get("name", "").split(" ")[0], "why": why, "transcript": tr,
                                                         "asked_human": asked_human, "human_asks": c.get("human_asks", 0), "attempts": attempts, "facts": facts if kctx else "",
-                                                        "kb": helper.kb_context([m["text"] for m in tr if m["who"] == "Person"][-3:][::-1] + [text], extra_kb)})
+                                                        "length": c.get("_len"), "kb": helper.kb_context([m["text"] for m in tr if m["who"] == "Person"][-3:][::-1] + [text], extra_kb)})
                     except Exception:
                         r = {"ok": False}
                     if r.get("ok"):
@@ -689,6 +712,7 @@ async def route(w, request, url, path, method, session):
                         p = helper._step_prompt(c["flow"])
                         say_lines = ["I'd like to try to help first. Tell me what's going wrong, and if I can't solve it I'll offer to open a ticket."]
                         chips_out, step_out = list(p["chips"]), before_step
+            say_lines = _fit_length(say_lines, (await w.store.get("sup:len")) or "normal", c.get("src"))
             for line in say_lines:
                 c["msgs"].append(_msg("b", line))
             if blocks_out and c["msgs"] and c["msgs"][-1].get("f") == "b":
