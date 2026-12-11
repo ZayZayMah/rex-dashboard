@@ -1058,7 +1058,7 @@ def wrong_signal(text, prev_bot=None, new_say=None, same_step=False):
         return "upset"
     if prev_bot and new_say and _n(prev_bot) == _n(new_say):
         return "repeat"
-    if same_step and len(t.split()) >= 6 and meaningful(t):
+    if same_step and len(t.split()) >= 3 and meaningful(t):
         return "missed"
     return ""
 

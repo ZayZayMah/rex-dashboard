@@ -593,7 +593,13 @@ class Default(WorkerEntrypoint):
         except Exception as err:
             print("unhandled error:", request.url.split("/api/")[-1][:60], type(err).__name__, str(err)[:300])
             if "/api/support" in request.url:
-                return json_response({"error": "internal_error", "message": "Rex hit a snag on his end. Please try sending that again in a moment."}, 500)
+                try:
+                    import traceback
+                    fr = traceback.extract_tb(err.__traceback__)[-1]
+                    ref = f"{type(err).__name__} {str(fr.filename).split('/')[-1]}:{fr.lineno}"
+                except Exception:
+                    ref = type(err).__name__
+                return json_response({"error": "internal_error", "message": f"Rex hit a snag on his end. Please try sending that again in a moment. (ref: {ref})"}, 500)
             return json_response({"error": "internal_error", "message": "Something went wrong."}, 500)
 
     async def route(self, request):

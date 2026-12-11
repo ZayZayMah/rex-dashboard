@@ -551,10 +551,15 @@ async def route(w, request, url, path, method, session):
                 c["human_asks"] = c.get("human_asks", 0) + 1
             attempts = max(c.get("ai_n", 0), int(c["flow"].get("good", 0)))
             facts, kctx = "", None
-            if text and not choice and not turn["action"] and c.get("type") in ("help", "bug", "premium") and KNOW_RE.search(text) and not helper.SEVERE.search(text):
+            # Once the AI is in a conversation with someone (about their servers or settings), it keeps the conversation for the next few minutes:
+            # the premade helper can't follow "Extreme" or "Rex network" as an answer to the AI's own question.
+            thread = bool(text and not choice and c.get("ai_thread") and H("now")() - c["ai_thread"] < 900 and c.get("type") in ("help", "bug", "premium")
+                          and not helper.SEVERE.search(text) and not turn["action"]
+                          and not (len(text.split()) <= 5 and (helper.THANKS.search(text) or helper.BYE.search(text) or helper.DONE.search(text))))   # "thanks" ends the topic
+            if text and not choice and not turn["action"] and c.get("type") in ("help", "bug", "premium") and (thread or KNOW_RE.search(text)) and not helper.SEVERE.search(text):
                 try:
                     import knowledge
-                    facts, kctx = await knowledge.gather(w, session, text, [{"text": m["x"]} for m in c["msgs"] if m.get("f") in ("u", "b")][-6:])
+                    facts, kctx = await knowledge.gather(w, session, text, [{"text": m["x"], "f": m["f"]} for m in c["msgs"] if m.get("f") in ("u", "b")][-8:], prefer=c.get("tgt"))
                 except Exception as exc:
                     print("knowledge failed:", type(exc).__name__, str(exc)[:200])
                     kctx = None
@@ -564,16 +569,18 @@ async def route(w, request, url, path, method, session):
                     and not helper.MILD.search(text) and not helper.SEVERE.search(text)):
                 ai_only = bool(w.owner_mode(session)) and bool(await w.store.get("supai:" + uid))
                 why = "the owner chose AI-only replies" if ai_only else helper.wrong_signal(text, prev_bot, (say_lines or [""])[0], same_step=(step_out == before_step))
+                if not why and thread:
+                    why = "you (the AI) are already in a conversation with this person: this is their answer or follow-up to what you last said, so read the whole chat and carry on from it"
                 if not why and kctx:
                     why = "the person is asking about their servers, tiers, bans or settings and the real data is in <facts>"
                 if not why and asked_human:
                     why = "the person asked for a human"
                 if not why and before_step in ("offer", "confirm") and len(text.split()) >= 3 and helper.meaningful(text):
                     why = "the person answered the ticket offer with their own words"
-                if why and c.get("ai_n", 0) < (60 if ai_only else 6) and not H("rate_limited")("supai:" + uid, 60 if ai_only else 12, 3600):
+                if why and c.get("ai_n", 0) < (60 if ai_only else (20 if thread else 6)) and not H("rate_limited")("supai:" + uid, 60 if ai_only else (40 if thread else 12), 3600):
                     try:
                         import ai as _ai
-                        tr = [{"who": "Person" if m.get("f") == "u" else "Rex", "text": m.get("x")} for m in c["msgs"] if m.get("f") in ("u", "b")][-10:]
+                        tr = [{"who": "Person" if m.get("f") == "u" else "Rex", "text": m.get("x")} for m in c["msgs"] if m.get("f") in ("u", "b")][-14:]
                         r = await _ai.support_reply(w, {"type": c.get("type"), "name": c.get("name", "").split(" ")[0], "why": why, "transcript": tr,
                                                         "asked_human": asked_human, "human_asks": c.get("human_asks", 0), "attempts": attempts, "facts": facts if kctx else "",
                                                         "kb": helper.kb_context([m["text"] for m in tr if m["who"] == "Person"][-3:][::-1] + [text], extra_kb)})
@@ -588,6 +595,16 @@ async def route(w, request, url, path, method, session):
                         chips_out, step_out = helper.ai_turn_after(c["flow"], human, text, r.get("yes", ""), r.get("no", ""))
                         say_lines = [r["say"]]            # when a person is needed the AI's own words already ask about the ticket
                         c["ai_n"] = c.get("ai_n", 0) + 1
+                        if human:
+                            c.pop("ai_thread", None)
+                        elif kctx or thread:
+                            c["ai_thread"] = H("now")()
+                        if kctx and r.get("server"):
+                            named = next(((g, rec) for g, rec in kctx["servers"] if str(rec.get("name") or "").lower() == str(r["server"]).lower()), None)
+                            if named:
+                                kctx["target"] = named             # the AI worked out which server they mean (a yes to "did you mean ...?")
+                        if kctx and kctx.get("target"):
+                            c["tgt"] = kctx["target"][0]           # which server we were talking about
                         if kctx and not human:
                             try:
                                 import knowledge

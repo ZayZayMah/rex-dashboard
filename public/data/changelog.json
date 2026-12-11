@@ -14,6 +14,20 @@
       ]
     },
     {
+      "id": "w-2026-12-11-support-memory",
+      "date": "2026-12-11",
+      "kind": "website",
+      "topic": "updates",
+      "title": "Support: Rex remembers the conversation",
+      "summary": "Once the AI is helping you with your servers or settings, it now stays in the conversation instead of handing back to the premade helper.",
+      "items": [
+        "🧠 Short answers like \"Extreme\", \"yes\" or a server name are understood as answers to Rex's last question.",
+        "✏️ Small mistakes are forgiven: typos in server names, or a slightly wrong name. Rex asks \"Did you mean Rex Network?\" instead of giving up.",
+        "👋 Saying thanks or goodbye ends the topic as before.",
+        "🔎 If a support error does happen, it now shows a short reference so it can be fixed quickly."
+      ]
+    },
+    {
       "id": "w-2026-12-10-support-fix",
       "date": "2026-12-10",
       "kind": "website",
