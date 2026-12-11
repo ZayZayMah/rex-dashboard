@@ -108,7 +108,34 @@ def _public(c, staff=False):
     d["slider"] = bool(c.get("slider"))
     d["delete_at"] = _delete_at(c)
     d["locked"] = c["status"] == "closed" or c.get("phase") in ("opening", "join", "retry")
+    d["input"] = _input_mode(c)
     return d
+
+
+# steps where the person has to write something (everything else is answered with buttons)
+TEXT_STEPS = {"describe", "describe2", "fb_text", "b_where", "b_what", "p_server", "p_what", "a_where", "a_when", "a_why", "a_extra_text"}
+
+
+def _input_mode(c):
+    """How the person answers right now: none | text | buttons | other (buttons + one 'Something else' box) | id (the small punishment ID box)."""
+    if c.get("status") == "closed" or c.get("phase") in ("opening", "join", "retry"):
+        return {"mode": "none"}
+    if c.get("phase") in ("ticket", "human") or c.get("type") == "feedback" and (c.get("flow") or {}).get("step") == "fb_text":
+        return {"mode": "text"}
+    step = (c.get("flow") or {}).get("step")
+    if c.get("type") == "appeal" and step in ("a_id",):
+        return {"mode": "id"}
+    if c.get("slider") or c.get("pend") or c.get("sel"):
+        return {"mode": "buttons"}
+    chips = c.get("chips") or []
+    if step in TEXT_STEPS and c.get("src") != "ai":
+        return {"mode": "text"}
+    if chips:
+        other = next((v for l, v in chips if v == "other" or str(l).lower() == "something else"), None)
+        if other:
+            return {"mode": "other", "other": other, "placeholder": "Something else"}
+        return {"mode": "buttons"}
+    return {"mode": "text"}
 
 
 def _msg(frm, text, url=None, blocks=None):
@@ -192,7 +219,7 @@ def _case_line(p):
 
 
 async def _pun_chips(w, uid, session):
-    """Their punishments from the last 30 days (and active blacklists of servers they administer) as quick buttons, plus 'I don't have an ID'."""
+    """Their punishments from the last 30 days (and active blacklists of servers they administer) as quick buttons, ."""
     import punish
     rows = await punish.recent_for(w, uid, 30)
     admin = set(_admin_gids(session))
@@ -202,7 +229,7 @@ async def _pun_chips(w, uid, session):
             if p and p.get("kind") == "server_blacklist" and p.get("status") == "active" and p.get("gid") in admin and p not in rows:
                 rows.append(p)
     chips = [("#%s · %s · %s" % (p["id"], (p.get("action") or punish.KINDS.get(p.get("kind"), "Punishment"))[:24], _ago(p.get("at"))), "pun:" + p["id"]) for p in rows[:5] if p.get("status") == "active"]
-    return chips + [("I don't have an ID", "noid")]
+    return chips
 
 
 async def _appeal_id_turn(w, c, session, uid, text, choice):
@@ -234,7 +261,7 @@ async def _appeal_id_turn(w, c, session, uid, text, choice):
     if not mine:
         d["_pend"] = pid
         f["step"] = "a_mismatch"
-        return turn(["`#%s` isn't linked to your account. Do you want to continue anyway? The team will be told this." % pid], [("Yes, continue", "yes"), ("No, enter another ID", "no")], "a_mismatch")
+        return turn(["`#%s` isn't linked to your account. Continue anyway?" % pid], [("Yes, continue", "yes"), ("No, enter another ID", "no")], "a_mismatch")
     return _appeal_accept(c, d, p, mine=True)
 
 
@@ -476,12 +503,22 @@ async def route(w, request, url, path, method, session):
             if text:
                 c.pop("slider", None)
                 c.pop("pend", None)
-            if choice:
+            if choice.startswith("sel:"):                       # picked from a dropdown the AI showed
+                try:
+                    label = c.get("sel", [])[int(choice[4:])]
+                except (ValueError, IndexError):
+                    raise err(400, "bad_choice", "That list isn't available any more.")
+                c.pop("sel", None)
+                c["msgs"].append(_msg("u", label))
+                text, choice = label, ""
+            elif choice:
                 if not _chip_ok(c, choice):
                     raise err(400, "bad_choice", "That button isn't available any more.")
                 label = next(x[0] for x in c["chips"] if x[1] == choice)
                 c["msgs"].append(_msg("u", label))
                 text = ""
+                if choice.startswith("say:"):                   # a button the AI offered: it counts as the person saying that
+                    text, choice = label, ""
             elif text:
                 c["msgs"].append(_msg("u", text))
             else:
@@ -517,9 +554,11 @@ async def route(w, request, url, path, method, session):
             before_step, before_data = c["flow"].get("step"), json.loads(json.dumps(c["flow"].get("data") or {}))
             prev_bot = next((m["x"] for m in reversed(c["msgs"][:-1]) if m.get("f") == "b"), "")
             try:
-                if c.get("type") == "appeal" and before_step in ("a_id", "a_mismatch") and (text or (choice and choice != "noid")):
+                if c.get("type") == "appeal" and before_step in ("a_id", "a_mismatch") and (text or choice):
                     turn = await _appeal_id_turn(w, c, session, uid, text, choice)
                 else:
+                    c["src"] = "script"
+                    c.pop("sel", None)
                     turn = helper.reply(c, text, choice, extra_kb, _theme(body))
             except H("HttpError"):
                 raise
@@ -605,10 +644,26 @@ async def route(w, request, url, path, method, session):
                                 kctx["target"] = named             # the AI worked out which server they mean (a yes to "did you mean ...?")
                         if kctx and kctx.get("target"):
                             c["tgt"] = kctx["target"][0]           # which server we were talking about
+                        c["src"] = "ai"
+                        c.pop("sel", None)
+                        if not human:
+                            if r.get("choices") and not r.get("yes"):
+                                chips_out = [(x, "say:" + x) for x in r["choices"]]
+                            if r.get("links"):
+                                blocks_out.append({"t": "links", "items": r["links"]})
                         if kctx and not human:
                             try:
                                 import knowledge
                                 from schema import index_schema
+                                if r.get("ask_server") and not kctx.get("target"):
+                                    sb, names = knowledge.pick_server_block(kctx)
+                                    if sb:
+                                        blocks_out.append(sb)
+                                        c["sel"] = names
+                                if r.get("open"):
+                                    ob = knowledge.open_block(kctx, r["open"])
+                                    if ob:
+                                        blocks_out += [ob]
                                 if r.get("show"):
                                     blocks_out += knowledge.build_blocks(r["show"], kctx)
                                 if r.get("slider") and kctx.get("target") and kctx.get("schema"):
