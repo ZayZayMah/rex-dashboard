@@ -652,7 +652,9 @@ async def support_reply(worker, req):
     user = (f"Chat type: {req.get('type','help')}. Person's first name: {str(req.get('name',''))[:30]}. Why the script is probably wrong: {req.get('why','')}.\n"
             f"asked_human: {bool(req.get('asked_human'))}. human_asks: {int(req.get('human_asks') or 0)}. attempts so far: {int(req.get('attempts') or 0)}.\n"
             f"<facts>\n{str(req.get('facts') or '(none)')[:4500]}\n</facts>\n<articles>\n{kb}\n</articles>\n<chat>\n{chat}\n</chat>")
-    j, spent, raw = await run_json(env, [{"role": "system", "content": SUPPORT_PROMPT}, {"role": "user", "content": user}], 900, 0.3)
+    ln = {"short": "REPLY LENGTH: very short. 'say' is ONE sentence of at most 20 words; use choices/blocks for the rest.",
+          "detailed": "REPLY LENGTH: detailed. 'say' may be up to 6 short sentences with the full explanation."}.get(req.get("length"), "REPLY LENGTH: normal, 1-3 short sentences.")
+    j, spent, raw = await run_json(env, [{"role": "system", "content": SUPPORT_PROMPT + "\n" + ln}, {"role": "user", "content": user}], 900, 0.3)
     day["n"] = round(float(day.get("n", 0)) + spent, 2)
     await store.put("ai:day:" + today, day, 100000)
     if not isinstance(j, dict) or not str(j.get("say") or "").strip():

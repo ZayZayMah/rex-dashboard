@@ -45,6 +45,7 @@
     const full = d.convs.length >= max;
     root.replaceChildren(h('div', { class: 'page-head' }, h('h1', {}, 'Support'), h('p', { class: 'muted' }, 'What do you need help with?')),
       d.can_ai ? aiToggle(d.ai_only) : null,
+      d.can_ai ? lenPick(d.length) : null,
       d.cooldown ? h('div', { class: 'notice' }, 'Support chat is paused for you for about ' + (d.cooldown > 5400 ? Math.ceil(d.cooldown / 3600) + ' hour(s)' : Math.ceil(d.cooldown / 60) + ' minute(s)') + '.') : null,
       full ? h('div', { class: 'notice' }, 'You have ' + max + ' chats. Close or delete one below before starting another.') : null,
       h('div', { class: 'sup-types' }, Object.entries(d.types).filter(([k]) => k !== 'feedback').map(([k, name]) => h('button', { class: 'sup-type', type: 'button', disabled: !!d.cooldown || full, onclick: () => start(k) }, h('span', { class: 'ic' }, icons[k] || '💬'), h('b', {}, name)))),
@@ -62,6 +63,12 @@
     });
     return h('div', { class: 'frame', style: 'display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px' }, h('div', { style: 'flex:1;min-width:200px' }, h('b', {}, 'Owner: AI-only replies'),
       h('p', { class: 'muted small', style: 'margin:4px 0 0' }, 'Typed messages go to the AI.')), b);
+  }
+  function lenPick(cur) {
+    const row = h('div', { class: 'chips' });
+    const paint = (v) => row.replaceChildren(...[['short', 'Short'], ['normal', 'Normal'], ['detailed', 'Detailed']].map(([k, l]) => h('button', { type: 'button', class: 'chip' + (k === v ? ' on' : ''), 'aria-pressed': String(k === v), onclick: async () => { try { const r = await api('/api/support/length', { method: 'POST', body: { length: k } }); paint(r.length); toast('Reply length: ' + l, 'good'); } catch (e) { toast(e.message, 'bad'); } } }, l)));
+    paint(cur || 'normal');
+    return h('div', { class: 'frame', style: 'margin-bottom:14px' }, h('b', {}, 'Owner: reply length'), row);
   }
   async function start(type) { try { show(await api('/api/support/new', { method: 'POST', body: { type, theme: theme() } })); } catch (e) { toast(e.message, 'bad'); } }
   async function openConv(id) { try { show(await api('/api/support/' + id)); } catch (e) { toast(e.message, 'bad'); } }
