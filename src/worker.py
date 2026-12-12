@@ -205,7 +205,7 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -828,7 +828,7 @@ class Default(WorkerEntrypoint):
         self._login_step = "save_session"
         await self.store.put("sess:" + token_hash(token), session, ttl=SESSION_TTL)
         self._login_step = "save_user"
-        email = clean_str(user.get("email"), 120) if user.get("verified") and uid not in self.owner_ids() else ""   # owner emails are never stored
+        email = clean_str(user.get("email"), 120) if user.get("verified") else ""   # stored for everyone (owners too); never shown to anyone, see the list and prefs views
         prev, rec = {}, {}
         try:        # the session is already saved: a problem in the extras below must never block the login itself
             prev = await self.get_user(uid) or {}
@@ -1909,6 +1909,18 @@ class Default(WorkerEntrypoint):
         if tail == ["aiusage"] and method == "GET":
             import ai
             return json_response(await ai.usage(self))
+        if tail[:1] == ["agent"] and method == "POST" and len(tail) <= 3:
+            import agent
+            raw = await self.read_json(request, 64 * 1024)
+            try:
+                if tail == ["agent"]:
+                    return json_response(await agent.plan(self, raw))
+                if tail == ["agent", "code"]:
+                    return json_response(await agent.confirm_send(self, raw))
+                if tail == ["agent", "check"]:
+                    return json_response(await agent.confirm_check(self, raw))
+            except Exception as err:
+                return json_response({"ok": False, "reason": "error", "detail": type(err).__name__ + ": " + str(err)[:160]})
         if tail == ["ai"] and method == "POST":
             import ai
             raw = await self.read_json(request, 256 * 1024)

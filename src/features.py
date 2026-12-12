@@ -1087,7 +1087,7 @@ async def prefs_route(w, request, url, path, method, session):
     owner = uid in w.owner_ids()
     tags = await get_tags(w)
     if method == "GET":
-        return jr(dict(_pref_view(rec.get("ep"), tags), email="" if owner else _mask(rec.get("e", "")), has_email=bool(rec.get("e")) and not owner, owner=owner, uid=uid,
+        return jr(dict(_pref_view(rec.get("ep"), tags), email=_mask(rec.get("e", "")), has_email=bool(rec.get("e")), owner=owner, uid=uid,
                        update=_pref_view(rec.get("ep"), tags)["all"]))
     if method == "PUT":
         w.check_mutation(request, url, session)
@@ -1370,8 +1370,6 @@ async def _send_tpl(w, g, tpl_id, rec, key, origin, extra):
 async def fire(w, event, uid, url, extra=None, rec=None, force=False):
     """Automatic sends. Never raises: a mail problem must not break logging in or closing a chat."""
     try:
-        if uid in w.owner_ids() and not force:
-            return
         idx = [t for t in (await w.store.get("email:tpls") or []) if t.get("enabled") and t.get("send_when") == event]
         if not idx:
             return
@@ -1736,8 +1734,6 @@ async def owner_email_route(w, request, url, path, method, session):
         tags = await get_tags(w)
         aud = {"everyone": 0, "off": 0, "no_email": 0, "total": len(users), "tags": {t["id"]: 0 for t in tags}}
         for uid, u in users.items():
-            if uid in w.owner_ids():
-                continue
             if not u.get("e"):
                 aud["no_email"] += 1
             elif wants(u):
@@ -1974,7 +1970,7 @@ async def owner_email_route(w, request, url, path, method, session):
                     ids = {x for x in want if re.match(r"^\d{15,25}$", x)}
                     for uid in ids:
                         u = users.get(uid)
-                        if u and u.get("e") and uid not in w.owner_ids():
+                        if u and u.get("e"):
                             recips.append({"key": uid, "e": u["e"], "n": u.get("n", "")})
                     for x in want:
                         if EMAIL_RE.match(x):
@@ -1983,7 +1979,7 @@ async def owner_email_route(w, request, url, path, method, session):
                                 recips.append({"key": x, "e": x, "n": ""})
                 else:
                     for uid, u in users.items():
-                        if uid not in w.owner_ids() and eligible(u, aud):
+                        if eligible(u, aud):
                             recips.append({"key": uid, "e": u["e"], "n": u.get("n", "")})
             else:
                 raise err(400, "bad_request", "Pick who to send it to.")
