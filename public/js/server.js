@@ -664,7 +664,7 @@
   const FOCUS = new URLSearchParams(location.search).get('focus');
   if (FOCUS) document.body.classList.add('focus-mode');
   const head = h('div', { class: 'srv-head' });
-  const side = h('nav', { class: 'srv-side', 'aria-label': 'Sections' });
+  const side = h('nav', { class: 'srv-bar', 'aria-label': 'Sections' });
   const main = h('div', { class: 'srv-main' });
   const consoleHost = h('div', { class: 'console' });
   let consoleOpen = false;
@@ -686,32 +686,65 @@
       h('a', { class: 'btn', href: '/studio?id=' + encodeURIComponent(gid) + '&kind=' + sec.id }, 'Open the Studio'));
   }
   const GROUPS = [
-    ['Welcome & logs', ['welcome', 'logs']],
-    ['Help & safety', ['tickets', 'appeals', 'modapps', 'verification', 'protection', 'ultra', 'staff']],
-    ['Community', ['levels', 'community']],
-    ['Build', ['commands', 'events']],
-    ['Insights & plan', ['analytics', 'priority', 'branding']],
+    ['Getting started', ['quicksetup', 'welcome', 'logs', 'verification']],
+    ['Moderation', ['protection', 'appeals', 'staff']],
+    ['Security', ['guardian', 'aimod', 'ultra']],
+    ['Support', ['tickets', 'modapps']],
+    ['Community', ['levels', 'community', 'alerts', 'roblox']],
+    ['Customise', ['commands', 'events', 'branding']],
+    ['Plan & data', ['priority', 'analytics', 'premium', 'transcripts', 'owner']],
   ];
-  const groupOf = (id) => { const g = GROUPS.find((x) => x[1].includes(id)); return g ? g[0] : (id === 'premium' || id === 'transcripts' || id === 'owner') ? 'Account' : 'More'; };
-  const openGroups = new Set();
-  function drawSide() {
-    const link = (id, name, ic, extra) => h('a', { href: '#' + id, class: current === id ? 'active' : '', onclick: (e) => { e.preventDefault(); go(id); } }, icon(ic || 'star'), name, extra || null);
-    const mk = (s) => link(s.id, s.name, SECTION_ICON[s.icon], s.tier !== 'free' && !tierOn(s.tier) ? h('span', { class: 'badge tier-' + s.tier + ' tag' }, TIER_LABEL[s.tier]) : null);
+  let openMenu = null;
+  const bar = h('div', { class: 'bar-row' });
+  const menuHost = h('div', { class: 'bar-menu', hidden: true });
+  function entries() {
     const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
+    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], owner: ['Owner', 'key'] };
     const placed = new Set();
-    const groups = GROUPS.map(([name, ids]) => ({ name, items: ids.filter((i) => byId[i]).map((i) => { placed.add(i); return mk(byId[i]); }), ids: ids.filter((i) => byId[i]) })).filter((g) => g.items.length);
-    const rest = secs().filter((x) => !placed.has(x.id));
-    if (rest.length) groups.push({ name: 'More', items: rest.map(mk), ids: rest.map((x) => x.id) });
-    const acct = [link('premium', 'Premium', 'premium'), link('transcripts', 'Transcripts', 'scroll')].concat(ownerMode ? [h('div', { class: 'gold' }, link('owner', 'Owner', 'key'))] : []);
-    groups.push({ name: 'Account', items: acct, ids: ['premium', 'transcripts', 'owner'] });
-    const flat = innerWidth <= 960 || document.documentElement.getAttribute('data-theme') === 'halloween';
-    side.replaceChildren(...groups.map((g) => {
-      const here = g.ids.includes(current);
-      const d = h('details', { class: 'side-group' + (here ? ' here' : ''), open: flat || here || openGroups.has(g.name) }, h('summary', {}, g.name, h('span', { class: 'chev', 'aria-hidden': 'true' })), h('div', { class: 'side-items' }, g.items));
-      d.addEventListener('toggle', () => { if (d.open) openGroups.add(g.name); else openGroups.delete(g.name); });
-      return d;
-    }));
+    const mkEntry = (id) => {
+      placed.add(id);
+      if (byId[id]) return { id, name: byId[id].name, ic: SECTION_ICON[byId[id].icon], lock: byId[id].tier !== 'free' && !tierOn(byId[id].tier) ? byId[id].tier : '' };
+      if (pse[id] && (id !== 'owner' || ownerMode)) return { id, name: pse[id][0], ic: pse[id][1], lock: '' };
+      return null;
+    };
+    const groups = GROUPS.map(([name, ids]) => ({ name, items: ids.map(mkEntry).filter(Boolean) }));
+    const rest = secs().filter((x) => !placed.has(x.id)).map((x) => mkEntry(x.id));
+    if (rest.length) { const g = groups.find((x) => x.name === 'Plan & data'); g.items.push(...rest); }
+    return groups.filter((g) => g.items.length);
   }
+  function closeMenu() { openMenu = null; menuHost.hidden = true; menuHost.replaceChildren(); bar.querySelectorAll('[aria-expanded]').forEach((b) => b.setAttribute('aria-expanded', 'false')); }
+  function placeMenu(btn) {
+    const nav = side.getBoundingClientRect(), r = btn.getBoundingClientRect();
+    menuHost.style.left = Math.max(0, Math.min(r.left - nav.left, nav.width - Math.min(280, nav.width))) + 'px';
+  }
+  function openGroup(name, btn, items, search) {
+    if (openMenu === name) return closeMenu();
+    closeMenu(); openMenu = name; btn.setAttribute('aria-expanded', 'true'); menuHost.hidden = false; placeMenu(btn);
+    const link = (e) => h('a', { href: '#' + e.id, class: current === e.id ? 'cur' : '', onclick: (ev) => { ev.preventDefault(); closeMenu(); go(e.id); } }, icon(e.ic || 'star'), e.name, e.lock ? h('span', { class: 'badge tier-' + e.lock + ' tag' }, TIER_LABEL[e.lock]) : null);
+    if (!search) return menuHost.replaceChildren(...items.map(link));
+    const q = h('input', { type: 'search', placeholder: 'Type a module name', 'aria-label': 'Jump to a module', autocomplete: 'off' });
+    const list = h('div', { class: 'bar-list' });
+    const fill = () => { const t = q.value.trim().toLowerCase(); const hit = items.filter((e) => !t || e.name.toLowerCase().includes(t)); list.replaceChildren(...(hit.length ? hit.map(link) : [h('p', { class: 'muted small', style: 'padding:8px 10px' }, 'No module matches.')])); return hit; };
+    q.addEventListener('input', fill); q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { const hit = fill(); if (hit[0]) { closeMenu(); go(hit[0].id); } } });
+    menuHost.replaceChildren(q, list); fill(); setTimeout(() => q.focus(), 0);
+  }
+  function drawSide() {
+    const groups = entries();
+    const all = groups.flatMap((g) => g.items);
+    bar.replaceChildren(...groups.map((g) => {
+      const here = g.items.some((e) => e.id === current);
+      const btn = h('button', { type: 'button', class: 'g' + (here ? ' on' : ''), 'aria-haspopup': 'true', 'aria-expanded': 'false' }, g.name, h('span', { class: 'chev', 'aria-hidden': 'true' }));
+      btn.addEventListener('click', (e) => { e.stopPropagation(); openGroup(g.name, btn, g.items); });
+      return btn;
+    }));
+    const jb = h('button', { type: 'button', class: 'g jump', 'aria-haspopup': 'true', 'aria-expanded': 'false' }, icon('search', 14), ' Jump to');
+    jb.addEventListener('click', (e) => { e.stopPropagation(); openGroup('_jump', jb, all, true); });
+    side.replaceChildren(bar, menuHost);
+    bar.append(jb);
+    const act = bar.querySelector('.g.on'); if (act && act.scrollIntoView) { try { bar.scrollLeft = Math.max(0, act.offsetLeft - 16); } catch (e) { /* ignore */ } }
+  }
+  document.addEventListener('click', (e) => { if (openMenu && !side.contains(e.target)) closeMenu(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && openMenu) closeMenu(); });
   function go(id) { current = id; history.replaceState(null, '', '#' + id); drawSide(); show(id); window.scrollTo(0, 0); }
 
   let studioBuilt = false;
