@@ -1274,3 +1274,12 @@ html.app-mode .tab-sheet { align-content: start; }
 .chat { gap: 8px; }
 .chips { gap: 6px; }
 .chat-log { padding: 12px; gap: 10px; }
+
+/* Loading screen: the plain-text copy for search engines stays in the page but is hidden until the real page replaces it; a calm shimmer + spinner shows instead */
+.seo-static h1 { color: var(--ice); }
+.seo-static a { color: var(--arc); }
+#app > .seo-static:has(+ .skel) { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+#app > .skel { position: relative; height: min(60vh, 420px); margin-top: 24px; }
+#app > .skel::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid var(--edge2); border-top-color: var(--arc); animation: skspin .8s linear infinite; }
+@keyframes skspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #app > .skel::after { animation-duration: 2.4s; } }
