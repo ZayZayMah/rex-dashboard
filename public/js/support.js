@@ -133,7 +133,7 @@
           const wrap = h('div', { class: 'chip-input' }, ti, go); return wrap; }
         return h('button', { type: 'button', class: 'chip' + (String(value).startsWith('pun:') ? ' big' : ''), disabled: busy, onclick: () => submit('', value) }, label);
       };
-      chips.className = 'chips' + (full.chips && full.chips.length > 3 ? ' stack' : '');
+      chips.className = 'chips' + (full.chips && full.chips.length > 4 ? ' stk' : '');
       chips.replaceChildren(...((!closed && full.chips) || []).map(mk));
       if (im === 'id') idIn.value = '';
       actions.replaceChildren(
