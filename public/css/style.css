@@ -1307,3 +1307,10 @@ html.app-mode .tab-sheet { align-content: start; }
 .srv-main { grid-column: auto; }
 @media (max-width: 960px) { .srv-bar .bar-row { border-radius: 12px; } }
 body.focus-mode .srv-bar, body.page-studio .srv-bar { display: none !important; }
+
+/* Rex emoji picker: on phones it is a sheet at the bottom, never cut off by the screen edge */
+@media (max-width: 720px) {
+  .bld-pop.emo-pop, .emo-row .emo-pop { position: fixed; left: 8px; right: 8px; top: auto; bottom: 8px; width: auto; max-height: 55vh; margin: 0; z-index: 90; box-shadow: 0 -10px 40px rgba(0,0,0,.6); }
+  .emo-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); max-height: 38vh; }
+  .emo-grid button { height: 44px; }
+}

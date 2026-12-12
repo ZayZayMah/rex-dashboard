@@ -148,7 +148,8 @@
     s = s.replace(/\*\*([^*\n]{1,300})\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\n]{1,300})\*(?![*\w])/g, '$1<i>$2</i>');
     return s.replace(/\n/g, '<br>');
   }
-  const fillVars = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (SAMPLE[k] !== undefined ? SAMPLE[k] : m));
+  const sampleCode = () => 'REX-' + String((M.code && M.code.tier) || 'premium').toUpperCase() + '-K7M2Q9XW4HNB6RTV';
+  const fillVars = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k === 'code' ? sampleCode() : SAMPLE[k] !== undefined ? SAMPLE[k] : m));
 
   /* ---------- DOM skeleton */
   const stage = h('div', { class: 'eb-stage' }), canvasWrap = h('div', { class: 'eb-canvas-wrap' }, stage);

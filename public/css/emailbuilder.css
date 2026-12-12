@@ -107,3 +107,24 @@ body.page-emailbuilder { margin: 0; height: 100vh; overflow: hidden; background:
 .eb-seg { white-space: nowrap; }
 .eb-big { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } .eb-big .eb-start { min-height: 92px; }
 .eb-modal .eb-card.eb-wide { max-height: 92vh; overflow: auto; }
+
+/* phones: the builder fits the screen, nothing is cut off or sideways-scrolling */
+@media (max-width: 700px) {
+  .eb { min-width: 0; }
+  .eb-bar { flex-wrap: wrap; padding: 8px 10px; row-gap: 6px; }
+  .eb-bar > * { min-width: 0; }
+  .eb-name { flex: 1 1 100%; max-width: 100%; }
+  .eb-left, .eb-right { max-height: 30vh; padding: 10px; }
+  .eb-main, .eb-canvas-wrap { min-width: 0; overflow-x: auto; }
+  .eb-frame { height: 70vh; min-height: 360px; width: 100%; }
+  .eb-card { padding: 16px; border-radius: 14px; max-height: 92vh; }
+  .eb-starts, .eb-row { grid-template-columns: 1fr; }
+  .eb-row { flex-wrap: wrap; }
+  .eb-row > button { flex: 1 1 140px; }
+  .eb-themes { grid-template-columns: 1fr 1fr; }
+  .eb-prevbar { gap: 8px; }
+  .eb-modal { padding: 8px; align-items: end; }
+  .eb-modal input, .eb-modal select, .eb-modal textarea { font-size: 16px; }
+}
+/* the unique code at its real size, in the canvas */
+.eb-stage code, .eb-stage .eb-code { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; word-break: break-all; }

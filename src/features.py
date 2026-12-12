@@ -1261,7 +1261,7 @@ def _vars(w, origin, key, name, extra=None):
 
 CODE_TIERS = ("premium", "priority", "ultra")
 CODE_DURATIONS = ("1 day", "7 days", "30 days", "90 days", "1 year", "lifetime")
-SAMPLE_CODE = "REX-PREMIUM-SAMPLE-NOT-REAL"
+SAMPLE_CODE = "REX-PREMIUM-K7M2Q9XW4HNB6RTV"  # same length as a real code (REX-TIER- + 16)
 SAMPLE_BOOST = {"boost_tier": "Priority", "boost_count": "2", "boost_txn": "BST-7K2M9QX4", "boost_date": "December 5, 2026", "boost_expires": "January 4, 2027",
                 "boost_server": "My Cool Server", "boost_user": "ZayZayMah", "boost_status": "Active", "tier": "Priority", "boost_days": "3"}
 
