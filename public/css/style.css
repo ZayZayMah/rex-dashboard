@@ -1283,3 +1283,27 @@ html.app-mode .tab-sheet { align-content: start; }
 #app > .skel::after { content: ""; position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; border: 3px solid var(--edge2); border-top-color: var(--arc); animation: skspin .8s linear infinite; }
 @keyframes skspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { #app > .skel::after { animation-duration: 2.4s; } }
+
+/* Module bar: one row of group buttons, each opens a short list; "Jump to" searches every module. Scrolls sideways on phones (never wraps). */
+.srv-layout { display: block; padding-top: 22px; }
+.srv-bar { position: relative; margin-bottom: 22px; z-index: 30; }
+.srv-bar .bar-row { display: flex; gap: 6px; align-items: center; background: var(--plate); border: 1px solid var(--edge); border-radius: 14px; padding: 6px; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+.srv-bar .bar-row::-webkit-scrollbar { display: none; }
+.srv-bar .g { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 8px 13px; border: 0; border-radius: 10px; background: transparent; color: var(--steel); font: 600 13px var(--body); white-space: nowrap; cursor: pointer; }
+.srv-bar .g:hover { color: var(--ice); background: rgba(var(--glow), .08); }
+.srv-bar .g.on { color: var(--ice); background: rgba(var(--glow), .16); box-shadow: inset 0 -2px 0 var(--arc); }
+.srv-bar .g .chev { width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg) translateY(-2px); opacity: .7; }
+.srv-bar .g[aria-expanded='true'] .chev { transform: rotate(225deg); }
+.srv-bar .g.jump { margin-left: auto; border: 1px solid var(--edge); color: var(--dim); }
+.srv-bar .g.jump svg { width: 14px; height: 14px; }
+.srv-bar .bar-menu { position: absolute; top: calc(100% + 6px); width: min(280px, 100%); background: var(--plate); border: 1px solid var(--edge2); border-radius: 14px; padding: 6px; box-shadow: 0 16px 40px rgba(0,0,0,.45); max-height: 60vh; overflow-y: auto; }
+.srv-bar .bar-menu[hidden] { display: none; }
+.srv-bar .bar-menu a { display: flex; align-items: center; gap: 10px; padding: 9px 11px; border-radius: 9px; color: var(--steel); font-size: 14px; }
+.srv-bar .bar-menu a svg { width: 15px; height: 15px; flex: none; opacity: .75; }
+.srv-bar .bar-menu a:hover { background: rgba(var(--glow), .1); color: var(--ice); text-decoration: none; }
+.srv-bar .bar-menu a.cur { background: rgba(var(--glow), .16); color: var(--ice); }
+.srv-bar .bar-menu .tag { margin-left: auto; font-size: 10px; padding: 1px 7px; }
+.srv-bar .bar-menu input { width: 100%; box-sizing: border-box; margin: 2px 0 6px; }
+.srv-main { grid-column: auto; }
+@media (max-width: 960px) { .srv-bar .bar-row { border-radius: 12px; } }
+body.focus-mode .srv-bar, body.page-studio .srv-bar { display: none !important; }
