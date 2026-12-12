@@ -205,7 +205,7 @@ main.wrap { padding: 28px 0 90px; min-height: 70vh; }
 .cat-chips { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 22px; }
 .chip { display: inline-flex; gap: 8px; align-items: center; background: var(--plate); border: 1px solid var(--edge); color: var(--steel); padding: 6px 14px; border-radius: 999px; cursor: pointer; font: 500 14px var(--body); }
 .chip:hover { color: var(--ice); border-color: var(--edge2); }
-.chip.big { flex: 1 1 100%; justify-content: flex-start; text-align: left; padding: 14px 18px; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--ice); border-color: var(--edge2); }
+.chip.big { flex: 1 1 100%; justify-content: flex-start; text-align: left; padding: 9px 14px; border-radius: 14px; font-size: 15px; font-weight: 600; color: var(--ice); border-color: var(--edge2); }
 .chip[aria-pressed='true'] { background: rgba(var(--glow), .18); border-color: var(--arc); color: var(--ice); }
 .chip .n { color: var(--dim); font-size: 12px; }
 .cmd-group { text-align: center; margin: 34px 0 14px; }
@@ -1246,14 +1246,15 @@ html.app-mode .tab-sheet { align-content: start; }
 .msg.b .bd, .msg.s .bd { max-width: min(560px, 100%); }
 .msg .tx.short { }
 .chat-in[hidden], .chat-in.off { display: none; }
-.chips.stack { flex-direction: column; align-items: stretch; }
-.chips.stack .chip { text-align: left; border-radius: 14px; padding: 12px 16px; }
-.chip-input { display: inline-flex; align-items: center; gap: 6px; border: 1px dashed var(--arc); border-radius: 999px; padding: 3px 4px 3px 14px; background: transparent; }
+.chips.stk { flex-direction: column; align-items: stretch; gap: 6px; }
+.chips.stk .chip { text-align: left; border-radius: 12px; padding: 8px 14px; line-height: 1.25; }
+.chip-input { display: flex; align-items: center; gap: 6px; border: 1px dashed var(--arc); border-radius: 12px; padding: 2px 4px 2px 14px; background: transparent; width: 100%; box-sizing: border-box; flex: 0 0 auto; }
 .chip-input:focus-within { border-style: solid; background: rgba(var(--glow), .08); }
-.chip-input input { border: 0; background: transparent; color: var(--ice); font: inherit; font-size: 14px; min-width: 120px; width: 150px; outline: none; padding: 5px 0; }
+.chip-input input { flex: 1; min-width: 0; width: auto; border: 0; background: transparent; box-shadow: none; color: var(--ice); font: inherit; font-size: 14px; outline: none; padding: 6px 0; }
+.chip-input input:focus { box-shadow: none; }
 .chip-input input::placeholder { color: var(--arc); opacity: .9; }
-.chip-input button { border: 0; border-radius: 999px; width: 30px; height: 30px; background: var(--arc); color: #031; font-weight: 700; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .15s; }
-.chip-input.has button { opacity: 1; pointer-events: auto; }
+.chip-input button { display: none; border: 0; border-radius: 9px; width: 28px; height: 28px; background: var(--arc); color: #031; font-weight: 700; cursor: pointer; }
+.chip-input.has button { display: block; }
 .id-in { display: inline-flex; align-items: center; gap: 8px; }
 .id-box { display: inline-flex; align-items: center; border: 2px solid var(--edge2); border-radius: 12px; background: var(--ink); padding: 0 12px; transition: border-color .15s; }
 .id-box:focus-within { border-color: var(--arc); }
@@ -1269,3 +1270,7 @@ html.app-mode .tab-sheet { align-content: start; }
 .typing .dots i { width: 8px; height: 8px; background: var(--arc); }
 .id-box[hidden], .chat-in[hidden], .chips:empty { display: none !important; }
 .id-box { margin: 8px 0; }
+
+.chat { gap: 8px; }
+.chips { gap: 6px; }
+.chat-log { padding: 12px; gap: 10px; }
