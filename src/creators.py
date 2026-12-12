@@ -160,9 +160,16 @@ async def _tiktok(w, h):
     if user.get("uniqueId"):
         out = {"state": "valid", "name": user.get("nickname") or user["uniqueId"], "avatar": _https(user.get("avatarLarger") or user.get("avatarMedium")),
                "url": PAGE_URL["tiktok"].format(h=h), "live": bool(user.get("roomId") and str(user.get("roomId")) != "0")}
-        vid = re.search(r'/video/(\d{15,22})', html)
-        if vid:
-            out["url"] = f"https://www.tiktok.com/@{h}/video/{vid.group(1)}"
+        ids = sorted(set(re.findall(r'/video/(\d{15,22})', html)), key=int, reverse=True)   # newest first: ids grow with time, so a pinned old video isn't "latest"
+        if ids:
+            out["url"] = f"https://www.tiktok.com/@{h}/video/{ids[0]}"
+            st2, text = await _get("tiktok", "https://www.tiktok.com/oembed?url=" + out["url"])
+            try:
+                j = json.loads(text) if st2 == 200 else {}
+            except Exception:
+                j = {}
+            if j.get("thumbnail_url"):
+                out.update({"title": str(j.get("title") or "")[:200], "thumb": _https(j["thumbnail_url"])})
         return out
     if code in (10221, 10202, 10201):
         return {"state": "invalid"}
