@@ -2121,6 +2121,8 @@ async def pages_owner_route(w, request, url, path, method, session):
             await w.store.put("pages:idx", idx)
             return jr({"ok": True, "name": name})
         if method == "DELETE" or (method == "POST" and False):
+            if name in (updates.PAGE_FEATURES, updates.PAGE_FIXES):
+                raise err(400, "locked", "The Updates and Bug fixes pages can't be deleted. They keep themselves up to date.")
             cur = await w.store.get("page:" + name)
             if cur and cur.get("premade"):
                 w.check_mutation(request, url, session)
