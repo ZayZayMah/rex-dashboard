@@ -4,7 +4,7 @@ window.rexBuilder = (function () {
   const VARS = [
     ['{user}', 'Mention of the person who ran it / joined / left'], ['{user.name}', 'Their display name'], ['{user.username}', 'Their username'], ['{user.tag}', 'Their tag'], ['{user.id}', 'Their Discord ID'],
     ['{user_icon}', 'Their avatar (picture link)'], ['{user.created}', 'Account created date'], ['{user.joined}', 'Joined the server date'], ['{user.top_role}', 'Their highest role'], ['{user.roles}', 'How many roles they have'],
-    ['{target}', 'Mention of the picked user (or the banned user)'], ['{target.name}', 'Picked user name'], ['{target.id}', 'Picked user ID'], ['{target_icon}', 'Picked user avatar'], ['{target.tag}', 'Picked user tag'],
+    ['{target}', 'Mention of the picked user (or the banned user)'], ['{target.name}', 'Picked user name'], ['{target.id}', 'Picked user ID'], ['{target_icon}', 'Picked user avatar'], ['{target.tag}', 'Picked user tag'], ['{user.status}', 'Their status: online, idle, dnd or offline'], ['{user.custom_status}', 'Their custom status text'], ['{user.activity}', 'The game or app they are using'], ['{user.server_tag}', 'The server tag they wear (like [ABC])'], ['{target.status}', 'Picked user status'], ['{target.server_tag}', 'Picked user server tag'],
     ['{server}', 'Server name'], ['{server.id}', 'Server ID'], ['{server.members}', 'Member count'], ['{member_number}', 'Member count with commas (1,234)'], ['{server_icon}', 'Server icon (picture link)'],
     ['{server.owner}', 'Mention of the server owner'], ['{server.boosts}', 'Boost count'], ['{server.channels}', 'Channel count'], ['{server.roles}', 'Role count'],
     ['{channel}', 'Channel mention'], ['{channel.name}', 'Channel name'], ['{channel.id}', 'Channel ID'], ['{channel.topic}', 'Channel topic'],
@@ -21,7 +21,7 @@ window.rexBuilder = (function () {
   const TOGGLES = [['anti_ping_enabled', 'Anti-ping'], ['anti_spam', 'Anti-spam'], ['anti_link', 'Anti-link'], ['anti_swear', 'Anti-swear'], ['automod', 'AutoMod'],
     ['anti_alt', 'Anti-alt'], ['welcome_embed', 'Welcome embed'], ['leave_embed', 'Leave embed'], ['levels_enabled', 'Levels'], ['economy_enabled', 'Economy'], ['games_enabled', 'Games']];
   const COND = [['has_role', 'Person has role'], ['is_staff', 'Person is staff'], ['is_admin', 'Person is an admin'], ['channel_is', 'Used in channel'],
-    ['contains', 'Text or answers contain'], ['random', 'Random chance (%)'], ['account_younger_days', 'Account younger than (days)'], ['target_is_bot', 'Picked user is a bot'], ['user_is_bot', 'Person is a bot'], ['weekday_is', 'Today is (weekday)'], ['member_count_gte', 'Server has at least (members)'], ['var_gte', 'A variable is at least'], ['in_voice', 'Person is in a voice channel'], ['text_empty', 'No text was typed'], ['var_equals', 'A variable equals'], ['counter_gte', 'A counter is at least']];
+    ['contains', 'Text or answers contain'], ['random', 'Random chance (%)'], ['account_younger_days', 'Account younger than (days)'], ['target_is_bot', 'Picked user is a bot'], ['user_is_bot', 'Person is a bot'], ['weekday_is', 'Today is (weekday)'], ['member_count_gte', 'Server has at least (members)'], ['var_gte', 'A variable is at least'], ['in_voice', 'Person is in a voice channel'], ['text_empty', 'No text was typed'], ['var_equals', 'A variable equals'], ['counter_gte', 'A counter is at least'], ['status_is', 'Person\'s status is'], ['has_server_tag', 'Person wears a server tag'], ['custom_status_has', 'Their status or game contains']];
   const TRIGGERS = [['member_join', 'Someone joins'], ['member_leave', 'Someone leaves'], ['member_ban', 'Someone is banned'], ['ticket_create', 'A ticket is created'],
     ['settings_change', 'A server setting changes'], ['member_boost', 'Someone boosts the server'], ['voice_join', 'Someone joins a voice channel'], ['role_gained', 'Someone gets a role'], ['keyword', 'A message has a word or phrase'], ['interval', 'Every so often'], ['daily', 'Every day at a time'],
     ['message_sent', 'A message is sent'], ['message_edited', 'A message is edited'], ['message_deleted', 'A message is deleted'], ['reaction_added', 'A reaction is added'], ['reaction_removed', 'A reaction is removed'],
@@ -378,6 +378,9 @@ window.rexBuilder = (function () {
             if (c.kind === 'member_count_gte') return field(c, F('value', 'num', 'Members', { min: 1, max: 10000000 }), rerender);
             if (c.kind === 'var_gte') return field(c, F('value', 'text', 'Check, like  score >= 10'), rerender);
             if (c.kind === 'account_younger_days') return field(c, F('value', 'num', 'Days', { min: 1, max: 3650 }), rerender);
+            if (c.kind === 'status_is') return field(c, F('value', 'select', 'Status', { o: [['online', 'Online'], ['idle', 'Idle'], ['dnd', 'Do not disturb'], ['offline', 'Offline / invisible']] }), rerender);
+            if (c.kind === 'has_server_tag') return field(c, F('value', 'text', 'Tag (leave blank for any)'), rerender);
+            if (c.kind === 'custom_status_has') return field(c, F('value', 'text', 'Word to look for'), rerender);
             return null;
           })();
           card.append(h('div', { class: 'bld-cond' },
