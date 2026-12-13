@@ -3,7 +3,25 @@
   const app = document.getElementById('app');
   const me = await mountNav('owner');
   if (REX.blocked) return;
-  if (!me) return app.replaceChildren(stateScreen('Log in first', 'Owner mode needs a Discord login.', h('a', { class: 'btn', href: '/auth/login' }, 'Log in with Discord')));
+  if (!me) {
+    const code = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Owner code', 'aria-label': 'Owner code', maxlength: 200 });
+    const msg = h('div', { class: 'gate-msg', role: 'alert' });
+    const go = h('button', { class: 'btn lg', type: 'submit' }, 'Unlock with owner code');
+    const form = h('form', { class: 'gate-card', autocomplete: 'off' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('h1', {}, 'Owner mode'),
+      h('p', { class: 'muted' }, 'Log in with Discord, or enter the owner code you made from the bot\'s direct message.'),
+      h('a', { class: 'btn ghost', href: '/auth/login' }, 'Log in with Discord'), code, go, msg);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); if (!code.value) return;
+      go.disabled = true; msg.textContent = '';
+      try {
+        const res = await fetch('/api/ownergate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: code.value }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.message || 'That did not work.');
+        location.reload();
+      } catch (err) { msg.textContent = err.message; code.value = ''; code.focus(); } finally { go.disabled = false; }
+    });
+    return app.replaceChildren(h('div', { class: 'gate' }, form));
+  }
   if (!me.is_owner) return app.replaceChildren(stateScreen('Owners only', 'This area is only for Rex owners.', h('a', { class: 'btn ghost', href: '/' }, 'Home')));
   if (!me.owner_mode) {
     return app.replaceChildren(stateScreen('Owner mode is off', 'Turn it on to use the owner tools. It switches off when you log out.',

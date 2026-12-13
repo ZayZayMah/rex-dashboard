@@ -998,16 +998,29 @@ class Default(WorkerEntrypoint):
         uid = str((body or {}).get("uid") or "") if isinstance(body, dict) else ""
         code = str((body or {}).get("code") or "") if isinstance(body, dict) else ""
         ip = self.client_ip(request)
-        if rate_limited("og-ip:" + ip, 8, 600) or rate_limited("og-uid:" + uid, 6, 600):
+        if rate_limited("og-ip:" + ip, 8, 600) or rate_limited("og-uid:" + (uid or "any"), 6, 600):
             raise HttpError(429, "slow_down", "Too many attempts. Wait ten minutes.")
         bad = HttpError(403, "bad_code", "That code is not right.")
-        if uid not in self.owner_ids() or not code or len(code) > 200:
+        if not code or len(code) > 200:
             raise bad
-        rec = await self.store.get("ogate:" + uid)
-        if not rec:
-            raise HttpError(403, "no_code", "No owner code has been created yet. The bot DMs you a button to create one when it starts.")
-        if not safe_equal(hashlib.sha256((rec["salt"] + code).encode()).hexdigest(), rec["hash"]):
-            raise bad
+        if uid:
+            if uid not in self.owner_ids():
+                raise bad
+            rec = await self.store.get("ogate:" + uid)
+            if not rec:
+                raise HttpError(403, "no_code", "No owner code has been created yet. The bot DMs you a button to create one when it starts.")
+            if not safe_equal(hashlib.sha256((rec["salt"] + code).encode()).hexdigest(), rec["hash"]):
+                raise bad
+        else:
+            # /owner asks for the code alone: it is checked against every owner's code (the same attempt limits apply)
+            found = None
+            for cand in sorted(self.owner_ids()):
+                rec = await self.store.get("ogate:" + cand)
+                if rec and safe_equal(hashlib.sha256((rec["salt"] + code).encode()).hexdigest(), rec["hash"]):
+                    found = cand
+            if not found:
+                raise bad
+            uid = found
         known = await self.get_user(uid) or {}
         token = secrets.token_urlsafe(32)
         ttl = 12 * 3600
