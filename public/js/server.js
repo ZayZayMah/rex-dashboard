@@ -611,6 +611,59 @@
         } }, icon('trash', 15)) : null))));
     return box;
   }
+  async function variablesSection() {
+    const box = h('div', { class: 'stack' }, h('div', { class: 'skel', style: 'height:120px' }));
+    const base = '/api/guilds/' + encodeURIComponent(gid) + '/variables';
+    let d;
+    try { d = await api(base); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.message)); return box; }
+    const TL = { user: 'Per person', server: 'Per server', channel: 'Per channel' };
+    const usage = (v) => v.type === 'server' ? '{' + v.name + '}' : v.type === 'user' ? '{' + v.name + '} or {' + v.name + '[user_id]}' : '{' + v.name + '} or {' + v.name + '[channel_id]}';
+    const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast('Copied.', 'good'); } catch (e) { toast(t, 'good'); } };
+    const redo = () => show(current, true);
+    const name = h('input', { type: 'text', maxlength: 30, placeholder: 'coins', 'aria-label': 'Variable name' });
+    const type = h('select', { 'aria-label': 'Type' }, Object.entries(TL).map(([k, l]) => h('option', { value: k }, l)));
+    const group = h('input', { type: 'text', maxlength: 30, placeholder: 'Group (optional)', 'aria-label': 'Group' });
+    const def = h('input', { type: 'text', maxlength: 500, placeholder: 'Starting value (optional)', 'aria-label': 'Starting value' });
+    const err = h('div', { class: 'err-text', role: 'alert' });
+    const full = d.limit && d.used >= d.limit;
+    const make = h('button', { class: 'btn', type: 'button', disabled: !canAdmin || full, onclick: async () => {
+      err.textContent = '';
+      try { await api(base, { method: 'POST', body: { name: name.value, type: type.value, group: group.value, default: def.value } }); toast('Variable created.', 'good'); redo(); } catch (e) { err.textContent = e.message; }
+    } }, 'Create variable');
+    const mine = h('div', { class: 'well' },
+      h('div', { class: 'row' }, h('h3', { class: 'grow', style: 'margin:0' }, 'Your variables'),
+        h('span', { class: 'badge' }, d.used + ' / ' + (d.limit || 'unlimited') + ' used')),
+      d.items.length ? null : h('p', { class: 'muted' }, 'No variables yet. Create one below, then use it like {coins} in any message, command or event.'));
+    const groups = {};
+    d.items.forEach((v) => { (groups[v.group || ''] = groups[v.group || ''] || []).push(v); });
+    Object.keys(groups).sort().forEach((g) => {
+      if (g) mine.append(h('div', { class: 'muted small', style: 'margin-top:10px' }, g));
+      groups[g].forEach((v) => mine.append(h('div', { class: 'tr-item' },
+        h('div', { class: 'grow' }, h('code', {}, '{' + v.name + '}'), ' ', h('span', { class: 'badge' }, TL[v.type]), h('div', { class: 'muted small' }, 'Use ' + usage(v) + (v.default ? '. Starts as "' + v.default + '"' : ''))),
+        h('button', { class: 'btn ghost sm', type: 'button', onclick: () => copy('{' + v.name + '}') }, 'Copy'),
+        canAdmin ? h('button', { class: 'btn danger sm', type: 'button', 'aria-label': 'Delete ' + v.name, onclick: async () => {
+          if (!(await rexDialog.confirm('Delete {' + v.name + '}?', 'Everything stored in it is erased. Places that use it will get an empty value.', 'Delete', true))) return;
+          try { await api(base + '?name=' + encodeURIComponent(v.name), { method: 'DELETE' }); toast('Deleted.', 'good'); redo(); } catch (e) { toast(e.message, 'bad'); }
+        } }, icon('trash', 15)) : null)));
+    });
+    const form = h('div', { class: 'well' }, h('h3', {}, 'New variable'),
+      h('div', { class: 'grid-2' }, h('label', {}, 'Type', type), h('label', {}, 'Name', name), h('label', {}, 'Group', group), h('label', {}, 'Starting value', def)),
+      full ? h('p', { class: 'muted small' }, 'This server is at its limit (' + d.limit + '). Higher plans allow more: 25 Premium, 100 Priority, unlimited Ultra.') : null,
+      h('p', { class: 'muted small' }, 'Rex does not store sensitive data such as passwords, emails or IP addresses.'), err, make);
+    const q = h('input', { type: 'search', placeholder: 'Search built-in variables', 'aria-label': 'Search built-in variables' });
+    const list = h('div', { class: 'stack' });
+    const draw = () => {
+      const t = q.value.trim().toLowerCase();
+      const cats = {};
+      d.builtin.filter((b) => !t || b.name.toLowerCase().includes(t) || b.desc.toLowerCase().includes(t)).forEach((b) => { (cats[b.cat] = cats[b.cat] || []).push(b); });
+      list.replaceChildren(...(Object.keys(cats).length ? Object.entries(cats).map(([c, arr]) => h('details', { open: !!t }, h('summary', {}, c + ' (' + arr.length + ')'),
+        arr.map((b) => h('div', { class: 'tr-item' }, h('div', { class: 'grow' }, h('code', {}, '{' + b.name + '}'), h('div', { class: 'muted small' }, b.desc)),
+          h('button', { class: 'btn ghost sm', type: 'button', onclick: () => copy('{' + b.name + '}') }, 'Copy'))))) : [h('p', { class: 'muted' }, d.builtin.length ? 'Nothing matches.' : 'Built-in variables show up once Rex has connected.')]));
+    };
+    q.addEventListener('input', draw); draw();
+    box.replaceChildren(mine, form, h('div', { class: 'well' }, h('h3', {}, 'Built-in variables'), h('p', { class: 'muted small' }, 'Always available and cannot be deleted. Add [user_id] to look at someone else, like {last_message[user_id]}.'), q, list));
+    return box;
+  }
   function ownerSection() {
     const info = ownerInfo || {};
     const out = h('div', { class: 'result-box', hidden: true });
@@ -654,7 +707,7 @@
 
   /* ---------------------------------------------------------------- shell */
   const SECTION_ICON = { wave: 'wave', scroll: 'scroll', ticket: 'ticket', star: 'star', dice: 'dice', check: 'check', shield: 'shield', badge: 'badge', chart: 'chart', bolt: 'bolt', crown: 'crown', paint: 'paint' };
-  const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }];
+  const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }];
   const allIds = () => secs().map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
   let current = (location.hash || '').slice(1);
   if (!allIds().includes(current)) current = secs()[0].id;
@@ -691,7 +744,7 @@
     ['Security', ['guardian', 'aimod', 'ultra']],
     ['Support', ['tickets', 'modapps']],
     ['Community', ['levels', 'community', 'alerts', 'roblox']],
-    ['Customise', ['commands', 'events', 'branding']],
+    ['Customise', ['commands', 'events', 'variables', 'branding']],
     ['Plan & data', ['priority', 'analytics', 'premium', 'transcripts', 'owner']],
   ];
   let openMenu = null;
@@ -699,7 +752,7 @@
   const menuHost = h('div', { class: 'bar-menu', hidden: true });
   function entries() {
     const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
-    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], owner: ['Owner', 'key'] };
+    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], owner: ['Owner', 'key'] };
     const placed = new Set();
     const mkEntry = (id) => {
       placed.add(id);
@@ -760,7 +813,7 @@
     const sec = secs().find((s) => s.id === id);
     const pse = pseudo.find((p) => p.id === id);
     const name = sec ? sec.name : pse ? pse.name : 'Owner';
-    const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : 'Rex owner controls for this server.';
+    const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : id === 'variables' ? 'Store data and use it anywhere with {name}. An empty variable is replaced with nothing.' : 'Rex owner controls for this server.';
     const frame = [...banners(),
       h('div', { class: 'sec-head' }, h('h2', {}, name), sec && sec.tier !== 'free' && !tierOn(sec.tier) ? tierBadge(sec.tier) : null),
       h('p', { class: 'sec-desc' }, desc)];
@@ -770,6 +823,7 @@
     else if (sec) { try { body.append(settingsSection(sec)); } catch (e) { console.error(e); body.append(h('div', { class: 'tier-lock' }, 'This section could not load (' + (e && e.message || 'error') + '). Reload the page to try again.')); } }
     else if (id === 'premium') body.append(premiumSection());
     else if (id === 'transcripts') body.append(await transcriptsSection());
+    else if (id === 'variables') body.append(await variablesSection());
     else if (id === 'owner' && ownerMode) body.append(ownerSection());
     refreshBar();
   }

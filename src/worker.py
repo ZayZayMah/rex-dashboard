@@ -41,6 +41,7 @@ import boosts
 import providers
 import punish
 import restrict
+import vars as rvars
 from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
@@ -214,7 +215,7 @@ def _clean_origin(v):
     return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:", "vars:", "varv:", "varcat")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -1252,6 +1253,8 @@ class Default(WorkerEntrypoint):
                 return await self.api_redeem(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "transcripts" and method == "GET":
                 return await self.api_transcripts_list(session, gid)
+            if len(parts) == 5 and parts[4] == "variables":
+                return await self.api_variables(request, url, session, gid, method)
         raise HttpError(404, "not_found", "Not found.")
 
     async def api_me(self, session):
@@ -1710,6 +1713,22 @@ class Default(WorkerEntrypoint):
             raise HttpError(404, "not_found", "This transcript has been deleted or has expired.")
         return json_response(tr, headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, max-age=30"})
 
+    async def api_variables(self, request, url, session, gid, method):
+        access = self.guild_access(session, gid)
+        index = await self.store.get("bot:guilds") or {}
+        tier = (index.get(gid) or {}).get("t", "free")
+        if method == "GET":
+            return json_response(await rvars.listing(self, gid, tier))
+        self.check_mutation(request, url, session)
+        if not access["admin"]:
+            raise HttpError(403, "forbidden", "Only a server admin can change variables.")
+        if method == "DELETE":
+            res = await rvars.remove(self, gid, (parse_qs(url.query).get("name") or [""])[0])
+        else:
+            raw = await self.read_json(request, 8 * 1024)
+            res = await (rvars.create(self, gid, tier, raw) if method == "POST" else rvars.update(self, gid, raw))
+        return json_response(res, status=200 if res.get("ok") else 400)
+
     async def api_transcripts_list(self, session, gid):
         self.guild_access(session, gid)
         items = await self.store.get("trx:" + gid) or []
@@ -1999,6 +2018,20 @@ class Default(WorkerEntrypoint):
                 return json_response(await ai.handle(self, raw))
             except Exception as err:
                 return json_response({"ok": False, "reason": "error", "message": "My brain tripped just now. Try again in a minute.", "detail": type(err).__name__ + ": " + str(err)[:160]})
+        if tail == ["varcat"] and method == "POST":
+            raw = await self.read_json(request, 128 * 1024)
+            items = [{"name": clean_str(i.get("name"), 40), "cat": clean_str(i.get("cat"), 30), "desc": clean_str(i.get("desc"), 200),
+                      "kind": clean_str(i.get("kind"), 12)} for i in (raw.get("items") or [])[:600]]
+            if (await self.store.get("varcat") or {}).get("items") != items:
+                await self.store.put("varcat", {"items": items})
+            return json_response({"ok": True, "n": len(items)})
+        if tail == ["vars"] and method == "GET":
+            gid = (parse_qs(urlparse(request.url).query).get("gid") or [""])[0]
+            return json_response(await rvars.bot_get(self, gid) if gid.isdigit() else {"defs": {}, "values": {}})
+        if tail == ["vars"] and method == "POST":
+            raw = await self.read_json(request, 64 * 1024)
+            gid = str(raw.get("gid") or "")
+            return json_response(await rvars.bot_set(self, gid, raw.get("items")) if gid.isdigit() else {"ok": False})
         if tail == ["updates"] and method == "POST":
             import updates
             return await updates.bot_route(self, urlparse(request.url), await self.read_json(request, 128 * 1024))

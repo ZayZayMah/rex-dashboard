@@ -106,6 +106,7 @@ function tierBadge(tier) { return h('span', { class: 'badge tier-' + (tier || 'f
 /* ------------------------------------------------------------------ icons (line icons, no emoji) */
 const ICONS = {
   wave: 'M3 12c2.5-4 4.5-4 7 0s4.5 4 7 0 3-3 4-2',
+  code: 'M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14',
   scroll: 'M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4zm0 0a2 2 0 0 0-2 2v1h2M10 9h6M10 13h6',
   ticket: 'M3 8a2 2 0 0 0 0 4v0a2 2 0 0 1 0 4h0v2h18v-2h0a2 2 0 0 1 0-4v0a2 2 0 0 0 0-4V6H3v2zM13 6v12',
   star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z',
