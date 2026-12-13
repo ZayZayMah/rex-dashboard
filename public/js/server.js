@@ -620,7 +620,7 @@
     const usage = (v) => v.type === 'server' ? '{' + v.name + '}' : v.type === 'user' ? '{' + v.name + '} or {' + v.name + '[user_id]}' : '{' + v.name + '} or {' + v.name + '[channel_id]}';
     const copy = async (t) => { try { await navigator.clipboard.writeText(t); toast('Copied.', 'good'); } catch (e) { toast(t, 'good'); } };
     const redo = () => show(current, true);
-    const name = h('input', { type: 'text', maxlength: 30, placeholder: 'coins', 'aria-label': 'Variable name' });
+    const name = h('input', { type: 'text', maxlength: 20, placeholder: 'coins', 'aria-label': 'Variable name' });
     const type = h('select', { 'aria-label': 'Type' }, Object.entries(TL).map(([k, l]) => h('option', { value: k }, l)));
     const group = h('input', { type: 'text', maxlength: 30, placeholder: 'Group (optional)', 'aria-label': 'Group' });
     const def = h('input', { type: 'text', maxlength: 500, placeholder: 'Starting value (optional)', 'aria-label': 'Starting value' });

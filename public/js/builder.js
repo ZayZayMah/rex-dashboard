@@ -50,7 +50,7 @@ window.rexBuilder = (function () {
   const GROUPS = [
     ['Messages', ['message', 'embed', 'image_card', 'poll', 'dm', 'announce_ping', 'add_reaction_to_trigger', 'reply_trigger', 'react_last', 'delete_trigger_message', 'pin_trigger_message']],
     ['Edit messages', ['edit_message', 'delete_message', 'pin', 'react', 'thread']],
-    ['Memory & maths', ['set_var', 'pick', 'counter', 'math', 'random_number', 'text_tools']],
+    ['Memory & maths', ['set_var', 'store_var', 'pick', 'counter', 'math', 'random_number', 'text_tools']],
     ['Server', ['add_role', 'remove_role', 'toggle_role', 'create_role', 'create_channel', 'rename_channel', 'set_topic', 'lock_channel', 'unlock_channel', 'create_thread', 'purge', 'create_invite', 'set_nick', 'slowmode']],
     ['Voice', ['move_voice', 'disconnect_voice']],
     ['Moderation', ['kick', 'ban', 'unban', 'timeout', 'remove_timeout']],
@@ -69,6 +69,7 @@ window.rexBuilder = (function () {
     pin: { i: '📌', n: 'Pin a message', d: '', f: [F('ref', 'ref', 'Which message')] },
     react: { i: '😀', n: 'Add a reaction', d: '', f: [F('ref', 'ref', 'Which message'), F('emoji', 'text', 'Emoji')] },
     thread: { i: '🧵', n: 'Start a thread', d: 'On an earlier message.', f: [F('ref', 'ref', 'Which message'), F('title', 'text', 'Thread name', { vars: 1 })] },
+    store_var: { i: '🗄️', n: 'Change a saved variable', d: 'Changes one you made in the Variables tab. It is kept, even after the command ends.', f: [F('name', 'text', 'Variable name (from the Variables tab)'), F('op', 'select', 'Do', { o: [['set', 'Set it to'], ['add', 'Add'], ['subtract', 'Subtract'], ['clear', 'Clear it']] }), F('value', 'text', 'Value', { vars: 1 }), F('whose', 'select', 'For (per person variables)', { o: [['actor', 'The person who triggered this'], ['target', 'The person it is aimed at']] })] },
     set_var: { i: '🧮', n: 'Set a variable', d: 'Use it later as {var.name}.', f: [F('name', 'text', 'Variable name (a-z, 0-9, _)'), F('value', 'text', 'Value', { vars: 1 })] },
     pick: { i: '🎲', n: 'Pick at random', d: 'Choose one option into {var.name}.', f: [F('name', 'text', 'Variable name'), F('options', 'strlist', 'Options', { max: 10, min: 2, ph: 'Option', len: 200 })] },
     counter: { i: '🔢', n: 'Counter', d: 'Count things. Read with {counter.name} or {ucount.name}.', f: [F('name', 'text', 'Counter name'), F('scope', 'select', 'Counts', { o: [['server', 'For the whole server'], ['user', 'For each person']] }), F('op', 'select', 'Do', { o: [['add', 'Add'], ['subtract', 'Subtract'], ['set', 'Set to'], ['reset', 'Reset to 0']] }), F('amount', 'num', 'Amount', { min: -1000000, max: 1000000 })] },
@@ -118,7 +119,7 @@ window.rexBuilder = (function () {
     create_ticket: { ticket_type: '' }, set_toggle: { key: 'anti_ping_enabled', mode: 'toggle' }, wait: { seconds: 2 }, log: { text: '' },
     branch: { if: { kind: 'is_staff', value: '' }, then: [], else: [] },
     image_card: { card: null, text: '', channel: '', name: '' }, poll: { question: '', options: ['', ''], channel: '', name: '' }, edit_message: { ref: 'last', text: '', title: '', description: '' },
-    delete_message: { ref: 'last', after: 0 }, pin: { ref: 'last' }, react: { ref: 'last', emoji: '👍' }, thread: { ref: 'last', title: 'Discussion' }, set_var: { name: '', value: '' },
+    delete_message: { ref: 'last', after: 0 }, pin: { ref: 'last' }, react: { ref: 'last', emoji: '👍' }, thread: { ref: 'last', title: 'Discussion' }, set_var: { name: '', value: '' }, store_var: { name: '', op: 'set', value: '', whose: 'actor' },
     delete_trigger_message: {}, pin_trigger_message: {}, reply_trigger: { text: '' }, create_thread: { channel: '', name: '' }, react_last: { emoji: '👍' },
     stop: {}, toggle_role: { role: '', to: 'user' }, remove_timeout: { to: 'target' }, lock_channel: { channel: '' }, unlock_channel: { channel: '' }, rename_channel: { channel: '', name: '' }, set_topic: { channel: '', text: '' }, purge: { channel: '', amount: 10 }, create_invite: { channel: '', name: 'invite', hours: 24, uses: 1 }, math: { name: 'result', a: '', op: 'add', b: '' }, text_tools: { name: 'text', value: '', op: 'upper' }, random_number: { name: 'number', min: 1, max: 100 }, move_voice: { to: 'user', channel: '' }, disconnect_voice: { to: 'user' }, unban: { user_id: '', reason: '' }, add_reaction_to_trigger: { emoji: '👍' }, announce_ping: { channel: '', role: '', text: '' },
     pick: { name: '', options: ['', ''] }, counter: { name: '', scope: 'server', op: 'add', amount: 1 }, set_nick: { to: 'user', nick: '' }, slowmode: { channel: '', seconds: 5 },
@@ -682,8 +683,8 @@ window.rexBuilder = (function () {
               if (typeof v === 'number' && ((f.min !== undefined && v < f.min) || (f.max !== undefined && v > f.max))) wrn(f.l + ' is ' + v + ', outside ' + f.min + ' to ' + f.max + '. Rex will adjust it.');
             } else if (f.t === 'text' || f.t === 'area') {
               if (empty && ['message', 'dm', 'log', 'announce_ping'].includes(b.type) && f.k === 'text' && !((b.buttons || []).length)) err('The message is empty.');
-              if (empty && f.k === 'name' && ['set_var', 'pick', 'counter'].includes(b.type)) err('Give it a name.');
-              if (!empty && f.k === 'name' && ['set_var', 'pick', 'counter'].includes(b.type) && !/^[a-z0-9_]{1,24}$/i.test(String(v))) err('Names can only use letters, numbers and _.');
+              if (empty && f.k === 'name' && ['set_var', 'store_var', 'pick', 'counter'].includes(b.type)) err('Give it a name.');
+              if (!empty && f.k === 'name' && ['set_var', 'store_var', 'pick', 'counter'].includes(b.type) && !/^[a-z0-9_]{1,24}$/i.test(String(v))) err('Names can only use letters, numbers and _.');
               if (!empty) chk(v, title);
             } else if (f.t === 'label') {
               if (!empty) { if (labels.includes(v)) wrn('The label "' + v + '" is already used by an earlier block. Edits will hit the wrong message.'); }
