@@ -43,6 +43,7 @@ import punish
 import restrict
 import vars as rvars
 import msgs as rmsgs
+import hooks as rhooks
 from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
@@ -216,7 +217,7 @@ def _clean_origin(v):
     return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -1267,6 +1268,8 @@ class Default(WorkerEntrypoint):
                 return await self.api_redeem(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "transcripts" and method == "GET":
                 return await self.api_transcripts_list(session, gid)
+            if len(parts) == 5 and parts[4] == "webhooks":
+                return await self.api_webhooks(request, url, session, gid, method)
             if len(parts) == 5 and parts[4] == "messages":
                 return await self.api_messages(request, url, session, gid, method)
             if len(parts) == 5 and parts[4] == "variables":
@@ -1728,6 +1731,37 @@ class Default(WorkerEntrypoint):
         if not tr:
             raise HttpError(404, "not_found", "This transcript has been deleted or has expired.")
         return json_response(tr, headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, max-age=30"})
+
+    async def api_webhooks(self, request, url, session, gid, method):
+        access = self.guild_access(session, gid)
+        index = await self.store.get("bot:guilds") or {}
+        tier = (index.get(gid) or {}).get("t", "free")
+        if method == "GET":
+            return json_response(await rhooks.listing(self, gid))
+        self.check_mutation(request, url, session)
+        if not access["admin"]:
+            raise HttpError(403, "forbidden", "Only a server admin can change webhook senders.")
+        if tier not in ("ultra", "priority") and not session.get("om"):
+            raise HttpError(403, "needs_ultra", "Webhook messages need Ultra on this server.")
+        q = parse_qs(url.query)
+        if method == "DELETE":
+            res = await rhooks.remove(self, gid, (q.get("id") or [""])[0])
+            return json_response(res, status=200 if res.get("ok") else 400)
+        if (q.get("send") or [""])[0]:
+            user = session["user"]
+            if rate_limited("wh:" + user["id"], 10, 300):
+                raise HttpError(429, "slow_down", "That is a lot of sends. Wait a few minutes.")
+            hid = (q.get("send") or [""])[0]
+            hook = (await self.store.get("hooks:" + gid) or {}).get(hid)
+            if not hook or not hook.get("message"):
+                raise HttpError(400, "bad_request", "Pick a message for this sender first.")
+            rid = secrets.token_hex(6)
+            await self.enqueue(gid, {"id": rid, "ts": now(), "by": user["id"], "byname": user["name"], "op": "webhook_send",
+                                     "args": {"name": hook["name"], "avatar": hook.get("avatar", ""), "channel": hook["channel"], "message": hook["message"]}})
+            return json_response({"queued": True, "id": rid}, status=202)
+        raw = await self.read_json(request, 4 * 1024)
+        res = await rhooks.save(self, gid, raw, method == "POST")
+        return json_response(res, status=200 if res.get("ok") else 400)
 
     async def api_messages(self, request, url, session, gid, method):
         access = self.guild_access(session, gid)
