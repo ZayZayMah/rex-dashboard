@@ -1172,7 +1172,7 @@
   window.addEventListener('hashchange', () => { const id = (location.hash || '').slice(1); if (allIds().includes(id) && id !== current) { current = id; drawSide(); show(id); } });
 
   const studioBar = STUDIO ? h('div', { class: 'studio-top' }, h('a', { class: 'btn ghost sm', href: '/server?id=' + encodeURIComponent(gid) + '#' + SKIND }, '< ' + guild.name),
-    h('h1', {}, 'Studio'), h('div', { class: 'seg', role: 'tablist' }, [['commands', 'Commands'], ['events', 'Events']].map(([k, l]) => h('a', { class: 'btn sm' + (k === SKIND ? '' : ' ghost'), href: '/studio?id=' + encodeURIComponent(gid) + '&kind=' + k }, l)))) : null;
+    h('h1', {}, SKIND === 'events' ? 'Event builder' : 'Command builder')) : null;
   const backBar = FOCUS ? h('div', { class: 'wrap focus-bar' }, h('a', { class: 'btn ghost sm', href: '/server?id=' + encodeURIComponent(gid) + '#' + FOCUS }, '< Back to ' + guild.name), h('b', {}, FOCUS === 'commands' ? 'Custom commands' : 'Events')) : null;
   if (STUDIO) { current = SKIND; app.replaceChildren(h('div', { class: 'srv-spacer' }), h('div', { class: 'studio-wrap' }, studioBar, main)); document.body.append(savebar); show(SKIND); if (pending.length) startPolling(); return; }
   app.replaceChildren(FOCUS ? h('div', { class: 'srv-spacer' }) : h('div', { class: 'srv-spacer' }), backBar, h('div', { class: 'srv-layout' }, side, main));
