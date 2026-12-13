@@ -281,6 +281,9 @@ async def queue_change(w, session, pend):
     pend2, why = validate_change(w, session, gid, rec, pend["key"], pend["value"], await w.get_schema())
     if not pend2:
         return False, why or "That change isn't possible any more."
+    import verify
+    if await verify.needs_check(w, session, [pend["key"]]):
+        return False, "verify"
     t = H("now")()
     queue = await w.store.get("q:all") or {}
     entries = [e for e in queue.get(gid, []) if t - e["ts"] < 24 * 3600]

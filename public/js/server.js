@@ -903,8 +903,27 @@
       if (ch && ch.public && !(await rexDialog.confirm('This channel is public', '#' + ch.name + ' can be seen by @everyone. The mod log contains moderation actions, ticket and application details. Everyone in the server could read them. Use it anyway?', 'Yes, use it', true))) return;
     }
     btn.disabled = true; flashBar('Saving...', 'saving');
+    /* sensitive settings need a code that Rex emails to the person */
+    const confirmIdentity = async (info) => {
+      const what = (info.labels || []).join(', ') || 'a protection setting';
+      let sent;
+      try { sent = await api('/api/verify/send', { method: 'POST', body: { changes: what, server: info.server || '' } }); } catch (e) { toast(e.message, 'bad'); return false; }
+      if (!sent.ok) { toast('Could not send the email just now. Try again in a moment.', 'bad'); return false; }
+      for (let tries = 0; tries < 5; tries++) {
+        const code = await rexDialog.prompt('Confirm it\'s you', 'You are changing ' + what + '. We emailed a 6-digit code to ' + sent.masked + '. It lasts 10 minutes.', { ok: 'Confirm', input: { placeholder: '6-digit code', maxlength: 6 } });
+        if (code === null) return false;
+        try {
+          const r = await api('/api/verify/check', { method: 'POST', body: { code } });
+          if (r.ok) return true;
+          if (r.reason === 'expired' || r.reason === 'too_many') { toast('That code has expired. Press Save again for a new one.', 'bad'); return false; }
+          toast('Wrong code. ' + (r.left || 0) + ' tries left.', 'bad');
+        } catch (e) { toast(e.message, 'bad'); return false; }
+      }
+      return false;
+    };
     try {
-      const res = await api('/api/guilds/' + encodeURIComponent(gid) + '/settings', { method: 'PUT', body: { changes, silent: ownerMode && hideLog } });
+      let res; const put = () => api('/api/guilds/' + encodeURIComponent(gid) + '/settings', { method: 'PUT', body: { changes, silent: ownerMode && hideLog } });
+      try { res = await put(); } catch (e) { if (e.code === 'verify_required' && await confirmIdentity(e.data || {})) res = await put(); else throw e; }
       if (res.queued) {
         pending = pending.concat([{ id: res.id, keys: res.keys }]);
         Object.keys(changes).forEach((k) => { sent[k] = { val: JSON.parse(JSON.stringify(changes[k])), before: JSON.parse(JSON.stringify(original[k] === undefined ? null : original[k])), t: Date.now() }; original[k] = changes[k]; });
