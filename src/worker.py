@@ -205,7 +205,7 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -1178,6 +1178,28 @@ class Default(WorkerEntrypoint):
             if r is not None:
                 return r
 
+        if path == "/api/owner/verify-email" and method in ("GET", "PUT"):
+            import verify
+            if not self.is_owner(session):
+                raise HttpError(403, "owner_only", "Only the bot owner can do this.")
+            if method == "PUT":
+                self.check_mutation(request, url, session)
+                raw = await self.read_json(request, 4096)
+                raw = raw if isinstance(raw, dict) else {}
+                await self.store.put("verifytpl", {k: clean_str(raw.get(k), 400) for k in verify.DEFAULT_TPL if raw.get(k)})
+            return json_response({"template": await verify.get_tpl(self), "variables": ["code", "expiry", "changes", "name", "server"]})
+
+        if path in ("/api/verify/send", "/api/verify/check") and method == "POST":
+            import verify
+            self.check_mutation(request, url, session)
+            raw = await self.read_json(request, 2048)
+            raw = raw if isinstance(raw, dict) else {}
+            if rate_limited("vf:" + session["user"]["id"], 8, 600):
+                raise HttpError(429, "slow_down", "Too many tries. Wait a few minutes.")
+            if path.endswith("send"):
+                return json_response(await verify.send(self, session, clean_str(raw.get("changes"), 160), clean_str(raw.get("server"), 60)))
+            return json_response(await verify.check(self, session, raw.get("code")))
+
         parts = path.split("/")  # ['', 'api', 'guilds', '<id>', 'settings']
         if len(parts) in (4, 5) and parts[2] == "guilds":
             gid = parts[3]
@@ -1356,6 +1378,10 @@ class Default(WorkerEntrypoint):
             raise HttpError(400, "invalid_value", "Some settings were rejected.", {"errors": errors})
         if not clean:
             return json_response({"queued": False, "unchanged": True})
+        import verify
+        if await verify.needs_check(self, session, list(clean)):
+            raise HttpError(403, "verify_required", "Confirm it's you with the emailed code first.",
+                            {"keys": verify.sensitive_keys(list(clean)), "labels": [index[k]["label"] for k in verify.sensitive_keys(list(clean))], "server": guild.get("name", "")})
 
         queue = await self.store.get("q:all") or {}
         t = now()

@@ -125,6 +125,8 @@ def _input_mode(c):
     step = (c.get("flow") or {}).get("step")
     if c.get("type") == "appeal" and step in ("a_id",):
         return {"mode": "id"}
+    if c.get("vcode"):
+        return {"mode": "text"}
     if c.get("slider") or c.get("pend") or c.get("sel"):
         return {"mode": "buttons"}
     chips = c.get("chips") or []
@@ -195,6 +197,14 @@ async def _act_turn(w, c, session, uid, choice):
         c["msgs"].append(_msg("u", "Yes, change it" if choice == "act:yes" else "No thanks"))
         if choice == "act:yes":
             ok, msg = await knowledge.queue_change(w, session, pend)
+            if msg == "verify":
+                import verify
+                sent = await verify.send(w, session, "%s to %s" % (pend["label"], pend["shown"]), pend.get("gname", ""))
+                if sent.get("ok"):
+                    c["vcode"] = pend
+                    msg = "**%s** is a sensitive setting, so I need to check it's you first. I've emailed a 6-digit code to %s. Type it here and I'll make the change. It lasts 10 minutes." % (pend["label"], sent["masked"])
+                else:
+                    msg = "I couldn't send the confirmation email just now. Try again in a moment, or change it on the Dashboard."
             c["msgs"].append(_msg("b", msg))
         else:
             c["msgs"].append(_msg("b", "No problem, I haven't changed anything."))
@@ -520,6 +530,22 @@ async def route(w, request, url, path, method, session):
             text = H("clean_str")(body.get("text"), MAX_MSG)
             choice = H("clean_str")(body.get("choice"), 40)
             phase = c.get("phase")
+            if c.get("vcode") and text:
+                import verify
+                c["msgs"].append(_msg("u", "••••••"))
+                r = await verify.check(w, session, text)
+                if r.get("ok"):
+                    pend = c.pop("vcode")
+                    ok, msg = await knowledge.queue_change(w, session, pend)
+                    c["msgs"].append(_msg("b", "Thanks, that's you. " + msg))
+                    c["chips"] = [list(x) for x in helper._step_prompt(c["flow"])["chips"]]
+                elif r.get("reason") in ("expired", "too_many"):
+                    c.pop("vcode", None)
+                    c["msgs"].append(_msg("b", "That code has expired or was tried too many times. Ask me to make the change again for a new one."))
+                else:
+                    c["msgs"].append(_msg("b", "That's not the right code. You have %d tries left." % r.get("left", 0)))
+                await _save(w, c)
+                return jr(_public(c))
             if choice and phase not in WAITING and phase not in ("ticket", "human", "opening") and (c.get("slider") or c.get("pend")) and (choice.startswith("sl:") or choice in ("act:yes", "act:no")):
                 return jr(_public(await _act_turn(w, c, session, uid, choice)))
             if text:
