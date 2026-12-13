@@ -190,7 +190,8 @@
       const f = input.files && input.files[0]; if (!f) return;
       status.textContent = 'Uploading...';
       try {
-        const dataUrl = await fileToImage(f, dims[0], dims[1]);
+        const dataUrl = window.rexCrop ? await window.rexCrop.open(f, dims[0], dims[1]) : await fileToImage(f, dims[0], dims[1]);
+        if (!dataUrl) { status.textContent = ''; input.value = ''; return; }
         const r = await api('/api/upload', { method: 'POST', body: { data: dataUrl } });
         el.value = r.url; set(spec.key, r.url); paintThumb(); status.textContent = 'Uploaded. Save to apply.';
       } catch (e) { status.textContent = ''; toast(e.message, 'bad'); }
@@ -647,6 +648,51 @@
     }
     return h('div', { class: 'stack' }, out.length ? out : [h('p', { class: 'muted' }, 'No modules to show.')]);
   }
+  async function webhooksPanel() {
+    const box = h('div', { class: 'well', style: 'margin-top:18px' }, h('div', { class: 'skel', style: 'height:80px' }));
+    const base = '/api/guilds/' + encodeURIComponent(gid);
+    let d, msgs;
+    try { d = await api(base + '/webhooks'); msgs = (await api(base + '/messages')).custom || []; } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.message)); return box; }
+    const chans = guild.channels.filter((c) => c.type === 'text' || c.type === 'announcement');
+    const redo = () => show(current, true);
+    let editing = null;
+    const form = h('div', { hidden: true, class: 'stack' });
+    const list = h('div', { class: 'stack' });
+    const drawList = () => list.replaceChildren(...(d.items.length ? d.items.map((x) => h('div', { class: 'tr-item' },
+      x.avatar ? h('img', { src: x.avatar, alt: '', width: 36, height: 36, style: 'border-radius:50%;object-fit:cover' }) : h('span', { class: 'badge' }, '?'),
+      h('div', { class: 'grow' }, h('b', {}, x.name), h('div', { class: 'muted small' }, '#' + ((chans.find((c) => c.id === x.channel) || {}).name || 'unknown') + (x.message ? '  -  {' + x.message + '_msg}' : '  -  no message yet'))),
+      h('button', { class: 'btn sm', type: 'button', disabled: !canAdmin || !x.message, onclick: async () => {
+        try { const r = await api(base + '/webhooks?send=' + x.id, { method: 'POST', body: {} }); const res = await waitForResult(r.id); toast(res.ok ? 'Sent.' : (Object.values(res.errors || {})[0] || 'That did not work.'), res.ok ? 'good' : 'bad'); } catch (e) { toast(e.message, 'bad'); } } }, 'Send now'),
+      h('button', { class: 'btn ghost sm', type: 'button', onclick: () => edit(x) }, 'Edit'))) : [h('p', { class: 'muted' }, 'No webhook senders yet.')]));
+    function edit(x) {
+      editing = x ? Object.assign({}, x) : { id: '', name: '', avatar: '', channel: '', message: '' };
+      const err = h('div', { class: 'err-text', role: 'alert' });
+      const name = h('input', { type: 'text', maxlength: 80, value: editing.name, placeholder: 'Display name', 'aria-label': 'Display name' });
+      const ch = h('select', { 'aria-label': 'Channel' }, h('option', { value: '' }, 'Pick a channel'), chans.map((c) => h('option', { value: c.id }, '#' + c.name)));
+      ch.value = editing.channel;
+      const ms = h('select', { 'aria-label': 'Message' }, h('option', { value: '' }, msgs.length ? 'Pick a message' : 'Make a message in the Messages tab first'), msgs.map((m) => h('option', { value: m.name }, m.name + '_msg')));
+      ms.value = editing.message;
+      const thumb = h('img', { alt: '', width: 56, height: 56, style: 'border-radius:50%;object-fit:cover;' + (editing.avatar ? '' : 'display:none') }); if (editing.avatar) thumb.src = editing.avatar;
+      const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', style: 'display:none' });
+      file.addEventListener('change', async () => {
+        const f = file.files && file.files[0]; file.value = ''; if (!f) return;
+        try { const data = await window.rexCrop.open(f, 512, 512); if (!data) return; const r = await api('/api/upload', { method: 'POST', body: { data } }); editing.avatar = r.url; thumb.src = r.url; thumb.style.display = ''; } catch (e) { err.textContent = e.message; }
+      });
+      const save = h('button', { class: 'btn', type: 'button', disabled: !canAdmin, onclick: async () => {
+        err.textContent = '';
+        try { await api(base + '/webhooks', { method: editing.id ? 'PUT' : 'POST', body: { id: editing.id, name: name.value, avatar: editing.avatar, channel: ch.value, message: ms.value } }); toast('Saved.', 'good'); redo(); } catch (e) { err.textContent = e.message; } } }, 'Save sender');
+      const del = editing.id ? h('button', { class: 'btn danger', type: 'button', disabled: !canAdmin, onclick: async () => {
+        try { await api(base + '/webhooks?id=' + editing.id, { method: 'DELETE' }); toast('Deleted.', 'good'); redo(); } catch (e) { err.textContent = e.message; } } }, 'Delete') : null;
+      form.hidden = false;
+      form.replaceChildren(h('b', {}, editing.id ? 'Edit sender' : 'New sender'), h('div', { class: 'row' }, thumb, h('button', { class: 'btn ghost sm', type: 'button', onclick: () => file.click() }, 'Upload and crop a picture'), file),
+        h('div', { class: 'grid-2' }, h('label', {}, 'Display name', name), h('label', {}, 'Channel', ch), h('label', {}, 'Message to send', ms)), err, h('div', { class: 'row' }, save, del));
+    }
+    drawList();
+    box.replaceChildren(h('div', { class: 'row' }, h('h3', { class: 'grow', style: 'margin:0' }, 'Webhook messages'),
+      h('button', { class: 'btn sm', type: 'button', disabled: !canAdmin || d.items.length >= d.max, onclick: () => edit(null) }, 'New sender')),
+      h('p', { class: 'muted small' }, 'Send a message from the Messages tab as its own sender, with its own name and picture, from here whenever you like.'), list, form);
+    return box;
+  }
   async function messagesSection() {
     const box = h('div', { class: 'stack' }, h('div', { class: 'skel', style: 'height:120px' }));
     const base = '/api/guilds/' + encodeURIComponent(gid) + '/messages';
@@ -954,6 +1000,7 @@
     const body = document.getElementById('sec-body');
     if (sec && (id === 'commands' || id === 'events') && !FOCUS) body.append(builderLauncher(sec));
     else if (sec) { try { body.append(settingsSection(sec)); } catch (e) { console.error(e); body.append(h('div', { class: 'tier-lock' }, 'This section could not load (' + (e && e.message || 'error') + '). Reload the page to try again.')); } }
+    if (sec && id === 'branding' && tierOn('ultra')) body.append(await webhooksPanel());
     else if (id === 'premium') body.append(premiumSection());
     else if (id === 'transcripts') body.append(await transcriptsSection());
     else if (id === 'variables') body.append(await variablesSection());
