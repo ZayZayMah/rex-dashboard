@@ -1328,3 +1328,5 @@ body.focus-mode .srv-bar, body.page-studio .srv-bar { display: none !important; 
 #sec-body .grid-2 label { display: grid; gap: 4px; }
 #sec-body textarea { width: 100%; box-sizing: border-box; }
 @media (max-width: 700px) { #sec-body .grid-2 { grid-template-columns: 1fr; } }
+#sec-body .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.mod-lock summary { cursor: pointer; font-weight: 600; }
