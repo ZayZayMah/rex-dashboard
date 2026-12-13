@@ -611,6 +611,111 @@
         } }, icon('trash', 15)) : null))));
     return box;
   }
+  const confirmIdentity = async (info) => {
+    const what = (info.labels || []).join(', ') || 'a protection setting';
+    let sent;
+    try { sent = await api('/api/verify/send', { method: 'POST', body: { changes: what, server: info.server || '' } }); } catch (e) { toast(e.message, 'bad'); return false; }
+    if (!sent.ok) { toast('Could not send the email just now. Try again in a moment.', 'bad'); return false; }
+    for (let tries = 0; tries < 5; tries++) {
+      const code = await rexDialog.prompt('Confirm it\'s you', 'You are changing ' + what + '. We emailed a 6-digit code to ' + sent.masked + '. It lasts 10 minutes.', { ok: 'Confirm', input: { placeholder: '6-digit code', maxlength: 6 } });
+      if (code === null) return false;
+      try {
+        const r = await api('/api/verify/check', { method: 'POST', body: { code } });
+        if (r.ok) return true;
+        if (r.reason === 'expired' || r.reason === 'too_many') { toast('That code has expired. Press Save again for a new one.', 'bad'); return false; }
+        toast('Wrong code. ' + (r.left || 0) + ' tries left.', 'bad');
+      } catch (e) { toast(e.message, 'bad'); return false; }
+    }
+    return false;
+  };
+
+  async function messagesSection() {
+    const box = h('div', { class: 'stack' }, h('div', { class: 'skel', style: 'height:120px' }));
+    const base = '/api/guilds/' + encodeURIComponent(gid) + '/messages';
+    let d;
+    try { d = await api(base); } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.message)); return box; }
+    const redo = () => show(current, true);
+    const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const md = (t) => esc(t).replace(/\{([a-z0-9_.\[\]]+)\}/gi, '<span class="mv">{$1}</span>').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/__(.+?)__/g, '<u>$1</u>').replace(/\*(.+?)\*/g, '<i>$1</i>').replace(/~~(.+?)~~/g, '<s>$1</s>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\|\|(.+?)\|\|/g, '<span class="spoiler">$1</span>').replace(/\n/g, '<br>');
+    let cur = null;   // {kind:'premade'|'custom', key|name, group, content, embeds, isNew}
+    const editor = h('div', { class: 'well', hidden: true });
+    const list = h('div', { class: 'stack' });
+    const q = h('input', { type: 'search', placeholder: 'Search messages', 'aria-label': 'Search messages' });
+    const rows = () => {
+      const all = d.premade.map((m) => ({ kind: 'premade', key: m.key, label: m.name, group: m.group || 'Other', premade: m }))
+        .concat(d.custom.map((m) => ({ kind: 'custom', key: m.name, label: m.name + '_msg', group: m.group || 'Custom', custom: m })));
+      const t = q.value.trim().toLowerCase();
+      return all.filter((r) => !t || r.label.toLowerCase().includes(t) || r.group.toLowerCase().includes(t));
+    };
+    const draw = () => {
+      const groups = {};
+      rows().forEach((r) => { (groups[r.group] = groups[r.group] || []).push(r); });
+      const names = Object.keys(groups).sort();
+      list.replaceChildren(...(names.length ? names.map((g) => h('details', { open: true }, h('summary', {}, g + ' (' + groups[g].length + ')'),
+        groups[g].map((r) => h('div', { class: 'tr-item' },
+          h('div', { class: 'grow' }, h('b', {}, r.label), ' ', h('span', { class: 'badge' }, r.kind === 'premade' ? (d.over[r.key] ? 'Premade, edited' : 'Premade') : 'Custom'),
+            r.kind === 'premade' && r.premade.sensitive ? h('span', { class: 'badge' }, 'Email check to edit') : null,
+            r.kind === 'premade' && r.premade.desc ? h('div', { class: 'muted small' }, r.premade.desc) : r.kind === 'custom' ? h('div', { class: 'muted small' }, 'Use {' + r.key + '_msg}') : null),
+          h('button', { class: 'btn ghost sm', type: 'button', onclick: () => open(r) }, 'Edit'))))) : [h('p', { class: 'muted' }, 'Nothing matches.')]));
+    };
+    const open = (r) => {
+      if (r.kind === 'premade') { const o = d.over[r.key] || r.premade; cur = { kind: 'premade', key: r.key, label: r.label, vars: r.premade.vars || [], content: o.content || '', embeds: JSON.parse(JSON.stringify(o.embeds || [])) }; }
+      else cur = { kind: 'custom', key: r.key, label: r.label, group: r.custom.group, vars: [], content: r.custom.content || '', embeds: JSON.parse(JSON.stringify(r.custom.embeds || [])) };
+      drawEditor(); editor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    const startNew = () => { cur = { kind: 'custom', isNew: true, key: '', label: 'New message', group: '', vars: [], content: '', embeds: [] }; drawEditor(); };
+    function drawEditor() {
+      if (!cur) { editor.hidden = true; return; }
+      editor.hidden = false;
+      const err = h('div', { class: 'err-text', role: 'alert' });
+      const preview = h('div', { class: 'dc-preview' });
+      const text = h('textarea', { rows: 5, maxlength: 2000, 'aria-label': 'Message text' }, cur.content);
+      const name = h('input', { type: 'text', maxlength: 16, placeholder: 'rules', value: cur.key, disabled: !cur.isNew, 'aria-label': 'Message name' });
+      const group = h('input', { type: 'text', maxlength: 30, placeholder: 'Group (optional)', value: cur.group || '', 'aria-label': 'Group' });
+      const embBox = h('div', { class: 'stack' });
+      const upd = () => {
+        cur.content = text.value;
+        preview.innerHTML = '<div class="dc-head"><b>Rex</b> <span class="badge">APP</span></div>' + (cur.content ? '<div>' + md(cur.content) + '</div>' : '') +
+          cur.embeds.map((e) => '<div class="dc-emb" style="border-left-color:#' + (e.color || '2f8cff') + '">' + (e.title ? '<b>' + md(e.title) + '</b>' : '') + (e.description ? '<div>' + md(e.description) + '</div>' : '') +
+            (e.image && /^https:/.test(e.image) ? '<img src="' + esc(e.image) + '" alt="" style="max-width:100%;border-radius:6px;margin-top:6px">' : '') + (e.footer ? '<div class="muted small">' + md(e.footer) + '</div>' : '') + '</div>').join('');
+      };
+      const drawEmb = () => {
+        embBox.replaceChildren(...cur.embeds.map((e, i) => {
+          const f = (k, ph, area) => { const el = h(area ? 'textarea' : 'input', area ? { rows: 3, placeholder: ph, maxlength: 4000, 'aria-label': ph } : { type: 'text', placeholder: ph, maxlength: k === 'footer' ? 2048 : k === 'title' ? 256 : 500, 'aria-label': ph }); el.value = e[k] || ''; el.addEventListener('input', () => { e[k] = el.value; upd(); }); return el; };
+          return h('div', { class: 'well' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Embed ' + (i + 1)), h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { cur.embeds.splice(i, 1); drawEmb(); upd(); } }, 'Remove')),
+            f('title', 'Title'), f('description', 'Description', true), f('footer', 'Footer'), f('image', 'Image link (https)'), f('color', 'Colour like 2f8cff'));
+        }));
+      };
+      const wrap = (a, b) => () => { const s0 = text.selectionStart, s1 = text.selectionEnd; text.setRangeText(a + text.value.slice(s0, s1) + b, s0, s1, 'end'); text.focus(); upd(); };
+      const fmt = h('div', { class: 'row' }, [['B', '**', '**'], ['I', '*', '*'], ['U', '__', '__'], ['S', '~~', '~~'], ['Code', '`', '`'], ['Spoiler', '||', '||']].map(([l, a, b]) => h('button', { class: 'btn ghost sm', type: 'button', onclick: wrap(a, b) }, l)));
+      const chips = h('div', { class: 'row', style: 'flex-wrap:wrap' }, (cur.vars || []).concat(d.custom.filter((c) => c.name !== cur.key).map((c) => c.name + '_msg')).map((v) => h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { text.setRangeText('{' + v + '}', text.selectionStart, text.selectionEnd, 'end'); text.focus(); upd(); } }, '{' + v + '}')));
+      const save = h('button', { class: 'btn', type: 'button', disabled: !canAdmin, onclick: async () => {
+        err.textContent = '';
+        const body = cur.kind === 'premade' ? { key: cur.key, content: text.value, embeds: cur.embeds } : { name: name.value, group: group.value, content: text.value, embeds: cur.embeds };
+        const call = () => api(base + (cur.kind === 'premade' ? '?kind=premade' : ''), { method: cur.isNew ? 'POST' : 'PUT', body });
+        try { try { await call(); } catch (e) { if (e.code === 'verify_required' && await confirmIdentity(e.data || {})) await call(); else throw e; } toast('Saved.', 'good'); redo(); } catch (e) { err.textContent = e.message; }
+      } }, 'Save message');
+      const extra = [];
+      if (cur.kind === 'premade' && d.over[cur.key]) extra.push(h('button', { class: 'btn ghost', type: 'button', disabled: !canAdmin, onclick: async () => {
+        try { await api(base + '?kind=premade', { method: 'PUT', body: { key: cur.key, reset: true } }); toast('Back to the original.', 'good'); redo(); } catch (e) { err.textContent = e.message; } } }, 'Reset to original'));
+      if (cur.kind === 'custom' && !cur.isNew) extra.push(h('button', { class: 'btn danger', type: 'button', disabled: !canAdmin, onclick: async () => {
+        if (!(await rexDialog.confirm('Delete {' + cur.key + '_msg}?', 'Places that use it will get nothing.', 'Delete', true))) return;
+        try { await api(base + '?name=' + encodeURIComponent(cur.key), { method: 'DELETE' }); toast('Deleted.', 'good'); redo(); } catch (e) { err.textContent = e.message; } } }, 'Delete'));
+      text.addEventListener('input', upd);
+      editor.replaceChildren(h('h3', {}, cur.isNew ? 'New message' : 'Editing ' + cur.label),
+        h('div', { class: 'grid-2' }, h('div', { class: 'stack' },
+          cur.kind === 'custom' ? h('div', { class: 'grid-2' }, h('label', {}, 'Name (makes {name_msg})', name), h('label', {}, 'Group', group)) : null,
+          h('label', {}, 'Message text'), fmt, text, h('div', { class: 'muted small' }, 'Variables (tap to add):'), chips,
+          h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Embeds'), h('button', { class: 'btn ghost sm', type: 'button', disabled: cur.embeds.length >= 5, onclick: () => { cur.embeds.push({ title: '', description: '', color: '', footer: '', image: '' }); drawEmb(); upd(); } }, '+ Add embed')), embBox,
+          cur.kind === 'premade' ? h('p', { class: 'muted small' }, 'Built-in messages cannot be empty.') : null, err, h('div', { class: 'row' }, save, ...extra)),
+          h('div', {}, h('b', {}, 'Preview'), preview)));
+      drawEmb(); upd();
+    }
+    q.addEventListener('input', draw); draw();
+    box.replaceChildren(h('div', { class: 'well' }, h('div', { class: 'row' }, h('h3', { class: 'grow', style: 'margin:0' }, 'All messages'),
+      h('button', { class: 'btn', type: 'button', disabled: !canAdmin || d.custom.length >= d.max_custom, onclick: startNew }, 'New message')), q, list), editor);
+    return box;
+  }
   async function variablesSection() {
     const box = h('div', { class: 'stack' }, h('div', { class: 'skel', style: 'height:120px' }));
     const base = '/api/guilds/' + encodeURIComponent(gid) + '/variables';
@@ -707,7 +812,7 @@
 
   /* ---------------------------------------------------------------- shell */
   const SECTION_ICON = { wave: 'wave', scroll: 'scroll', ticket: 'ticket', star: 'star', dice: 'dice', check: 'check', shield: 'shield', badge: 'badge', chart: 'chart', bolt: 'bolt', crown: 'crown', paint: 'paint' };
-  const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }];
+  const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }];
   const allIds = () => secs().map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
   let current = (location.hash || '').slice(1);
   if (!allIds().includes(current)) current = secs()[0].id;
@@ -744,7 +849,7 @@
     ['Security', ['guardian', 'aimod', 'ultra']],
     ['Support', ['tickets', 'modapps']],
     ['Community', ['levels', 'community', 'alerts', 'roblox']],
-    ['Customise', ['commands', 'events', 'variables', 'branding']],
+    ['Customise', ['commands', 'events', 'variables', 'messages', 'branding']],
     ['Plan & data', ['priority', 'analytics', 'premium', 'transcripts', 'owner']],
   ];
   let openMenu = null;
@@ -752,7 +857,7 @@
   const menuHost = h('div', { class: 'bar-menu', hidden: true });
   function entries() {
     const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
-    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], owner: ['Owner', 'key'] };
+    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], owner: ['Owner', 'key'] };
     const placed = new Set();
     const mkEntry = (id) => {
       placed.add(id);
@@ -813,7 +918,7 @@
     const sec = secs().find((s) => s.id === id);
     const pse = pseudo.find((p) => p.id === id);
     const name = sec ? sec.name : pse ? pse.name : 'Owner';
-    const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : id === 'variables' ? 'Store data and use it anywhere with {name}. An empty variable is replaced with nothing.' : 'Rex owner controls for this server.';
+    const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : id === 'messages' ? 'Every message Rex sends, in one place. Edit them, add embeds and use variables.' : id === 'variables' ? 'Store data and use it anywhere with {name}. An empty variable is replaced with nothing.' : 'Rex owner controls for this server.';
     const frame = [...banners(),
       h('div', { class: 'sec-head' }, h('h2', {}, name), sec && sec.tier !== 'free' && !tierOn(sec.tier) ? tierBadge(sec.tier) : null),
       h('p', { class: 'sec-desc' }, desc)];
@@ -824,6 +929,7 @@
     else if (id === 'premium') body.append(premiumSection());
     else if (id === 'transcripts') body.append(await transcriptsSection());
     else if (id === 'variables') body.append(await variablesSection());
+    else if (id === 'messages') body.append(await messagesSection());
     else if (id === 'owner' && ownerMode) body.append(ownerSection());
     refreshBar();
   }
@@ -958,23 +1064,6 @@
     }
     btn.disabled = true; flashBar('Saving...', 'saving');
     /* sensitive settings need a code that Rex emails to the person */
-    const confirmIdentity = async (info) => {
-      const what = (info.labels || []).join(', ') || 'a protection setting';
-      let sent;
-      try { sent = await api('/api/verify/send', { method: 'POST', body: { changes: what, server: info.server || '' } }); } catch (e) { toast(e.message, 'bad'); return false; }
-      if (!sent.ok) { toast('Could not send the email just now. Try again in a moment.', 'bad'); return false; }
-      for (let tries = 0; tries < 5; tries++) {
-        const code = await rexDialog.prompt('Confirm it\'s you', 'You are changing ' + what + '. We emailed a 6-digit code to ' + sent.masked + '. It lasts 10 minutes.', { ok: 'Confirm', input: { placeholder: '6-digit code', maxlength: 6 } });
-        if (code === null) return false;
-        try {
-          const r = await api('/api/verify/check', { method: 'POST', body: { code } });
-          if (r.ok) return true;
-          if (r.reason === 'expired' || r.reason === 'too_many') { toast('That code has expired. Press Save again for a new one.', 'bad'); return false; }
-          toast('Wrong code. ' + (r.left || 0) + ' tries left.', 'bad');
-        } catch (e) { toast(e.message, 'bad'); return false; }
-      }
-      return false;
-    };
     try {
       let res; const put = () => api('/api/guilds/' + encodeURIComponent(gid) + '/settings', { method: 'PUT', body: { changes, silent: ownerMode && hideLog } });
       try { res = await put(); } catch (e) { if (e.code === 'verify_required' && await confirmIdentity(e.data || {})) res = await put(); else throw e; }
