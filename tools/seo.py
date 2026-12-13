@@ -142,8 +142,8 @@ for path, prio, freq in urls:
             out.append(f"<image:image><image:loc>{SITE}{src}</image:loc><image:caption>{e(cap)}</image:caption></image:image>")
     out.append("</url>")
 out.append("</urlset>")
-open(os.path.join(PUB, "sitemap.xml"), "w", encoding="utf-8").write("\n".join(out) + "\n")
-open(os.path.join(PUB, "robots.txt"), "w", encoding="utf-8").write(f"""User-agent: *
+open(os.path.join(PUB, "__static", "sitemap.xml"), "w", encoding="utf-8").write("\n".join(out) + "\n")
+open(os.path.join(PUB, "__static", "robots.txt"), "w", encoding="utf-8").write(f"""User-agent: *
 Allow: /
 Allow: /img/
 Disallow: /api/

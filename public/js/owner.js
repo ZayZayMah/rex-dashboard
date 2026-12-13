@@ -388,6 +388,12 @@
     mTitle.value = maint.title || ''; mDesc.value = maint.desc || '';
     const support = h('input', { type: 'url', maxlength: 200, placeholder: 'https://discord.gg/...' });
     support.value = site.support_url || '';
+    const mainUrl = h('input', { type: 'url', maxlength: 200, placeholder: 'https://rex.disapp.workers.dev' }); mainUrl.value = site.primary_url || '';
+    const altUrls = h('textarea', { rows: 2, placeholder: 'One extra address per line (these also work)' }); altUrls.value = (site.alt_urls || []).join('\n');
+    const urlBox = h('div', { class: 'stack-sm' },
+      h('label', {}, 'Main website address', mainUrl),
+      h('label', {}, 'Other addresses that also work', altUrls),
+      h('p', { class: 'muted small' }, 'Both addresses open the site and log in. The main one goes in emails, the sitemap and the bot\'s links. Add the new login address in the Discord Developer Portal first. You are on ' + location.origin + ' now.'));
     const BETAS = [['email', 'Email updates', 'Gmail emails with a full drag-and-drop email builder, saved emails and automatic sending.'], ['support', 'Website support tickets', 'Automatic help chat that can escalate to a real ticket in the support server.'], ['pages', 'Custom pages', 'Pages you design yourself that live at /pages/name (for example a Learn more page), built in the same editor as emails.'], ['builder', 'Custom commands and events', 'The block builder on every server dashboard.']];
     const beta = Object.assign({ email: 'off', support: 'off', builder: 'off', pages: 'off' }, site.beta || {});
     const testers = h('textarea', { rows: 3, placeholder: 'Discord user IDs, one per line' }); testers.value = (site.testers || []).join('\n');
@@ -407,7 +413,7 @@
     const save = async () => {
       status.textContent = 'Saving...';
       try {
-        await api('/api/owner/site', { method: 'PUT', body: { theme, beta, testers: testers.value.split(/[\s,]+/).filter(Boolean), maint: { on: mOn.getAttribute('aria-checked') === 'true', title: mTitle.value, desc: mDesc.value }, support_url: support.value } });
+        await api('/api/owner/site', { method: 'PUT', body: { theme, beta, testers: testers.value.split(/[\s,]+/).filter(Boolean), maint: { on: mOn.getAttribute('aria-checked') === 'true', title: mTitle.value, desc: mDesc.value }, support_url: support.value, primary_url: mainUrl.value.trim(), alt_urls: altUrls.value.split(/\s+/).filter(Boolean) } });
         try { await fetch('/api/site', { cache: 'reload' }); } catch (e) { /* ignore */ }
         status.textContent = 'Saved. Visitors see this within about 15 seconds.';
         try { localStorage.setItem('rex-site-theme', theme); } catch (e) { /* ignore */ }
@@ -422,6 +428,7 @@
       h('div', { class: 'frame' }, h('h3', {}, 'Beta features'), h('p', { class: 'muted small' }, 'Off hides a feature. Testing shows it only to owners and the testers below. On shows it to everyone.'), betaBox,
         h('label', { class: 'lbl', style: 'margin-top:14px' }, 'Testers'), testers),
       h('div', { class: 'well' }, h('h3', {}, 'Support server link'), h('p', { class: 'muted small' }, 'Where every "Join our support server" button goes on the website. Leave empty for the default. To change the link in the bot, use the owner tools tab.'), support),
+      h('div', { class: 'well' }, h('h3', {}, 'Website address'), urlBox),
       h('div', {}, h('button', { class: 'btn', type: 'button', onclick: save }, 'Save website settings'), status));
   }
 
