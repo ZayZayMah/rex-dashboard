@@ -629,6 +629,24 @@
     return false;
   };
 
+  function modulesSection() {
+    const mods = secs().filter((x) => MODULE_ON[x.id]);
+    const open = mods.filter((x) => !modLocked(x) && !modOn(x.id)), on = mods.filter((x) => !modLocked(x) && modOn(x.id)), locked = mods.filter(modLocked);
+    const card = (x, isOn) => h('div', { class: 'well', style: 'display:grid;gap:8px' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, x.name), isOn ? h('span', { class: 'badge good' }, 'On') : null),
+      h('div', { class: 'muted small' }, x.description || ''), h('button', { class: isOn ? 'btn ghost sm' : 'btn sm', type: 'button', onclick: () => go(x.id) }, isOn ? 'Open' : 'Set up'));
+    const grid = (arr, on_) => h('div', { class: 'grid-3' }, arr.map((x) => card(x, on_)));
+    const out = [];
+    if (open.length) out.push(h('h3', {}, 'Turned off'), grid(open, false));
+    if (on.length) out.push(h('h3', {}, 'Turned on'), grid(on, true));
+    if (locked.length) {
+      const tiers = [...new Set(locked.map((x) => x.tier))];
+      out.push(h('details', { class: 'well mod-lock' }, h('summary', {}, icon('premium', 16), ' ' + locked.length + ' module' + (locked.length === 1 ? '' : 's') + ' need a plan upgrade'),
+        tiers.map((t) => h('div', { style: 'margin-top:12px' }, h('b', {}, 'Needs ' + TIER_LABEL[t] + ':'), ' ' + locked.filter((x) => x.tier === t).map((x) => x.name).join(', '),
+          h('ul', { class: 'muted small' }, locked.filter((x) => x.tier === t).map((x) => h('li', {}, h('b', {}, x.name), ': ' + (x.description || '')))))),
+        h('a', { class: 'btn sm', href: '/premium', style: 'margin-top:12px' }, 'See plans')));
+    }
+    return h('div', { class: 'stack' }, out.length ? out : [h('p', { class: 'muted' }, 'No modules to show.')]);
+  }
   async function messagesSection() {
     const box = h('div', { class: 'stack' }, h('div', { class: 'skel', style: 'height:120px' }));
     const base = '/api/guilds/' + encodeURIComponent(gid) + '/messages';
@@ -812,7 +830,7 @@
 
   /* ---------------------------------------------------------------- shell */
   const SECTION_ICON = { wave: 'wave', scroll: 'scroll', ticket: 'ticket', star: 'star', dice: 'dice', check: 'check', shield: 'shield', badge: 'badge', chart: 'chart', bolt: 'bolt', crown: 'crown', paint: 'paint' };
-  const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }];
+  const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }, { id: 'modules', name: 'Modules', icon: 'star' }];
   const allIds = () => secs().map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
   let current = (location.hash || '').slice(1);
   if (!allIds().includes(current)) current = secs()[0].id;
@@ -844,7 +862,7 @@
       h('a', { class: 'btn', href: '/studio?id=' + encodeURIComponent(gid) + '&kind=' + sec.id }, 'Open the Studio'));
   }
   const GROUPS = [
-    ['Getting started', ['quicksetup', 'welcome', 'logs', 'verification']],
+    ['Getting started', ['quicksetup', 'modules', 'welcome', 'logs', 'verification']],
     ['Moderation', ['protection', 'appeals', 'staff']],
     ['Security', ['guardian', 'aimod', 'ultra']],
     ['Support', ['tickets', 'modapps']],
@@ -855,18 +873,28 @@
   let openMenu = null;
   const bar = h('div', { class: 'bar-row' });
   const menuHost = h('div', { class: 'bar-menu', hidden: true });
+  /* A module that is off is kept out of the top bar and listed in the Modules tab instead. */
+  const MODULE_ON = {
+    welcome: (d) => !!d.welcome_channel, logs: (d) => !!(d.modlog || d.serverlog), tickets: (d) => !!d.ticket_category, modapps: (d) => !!d.mod_applications_enabled,
+    appeals: (d) => !!d.appeals_enabled, levels: (d) => !!d.levels_enabled, community: (d) => !!(d.economy_enabled || d.games_enabled || d.invite_tracker),
+    alerts: (d) => !!d.alerts_channel, verification: (d) => !!d.verification_channel, protection: (d) => !!(d.anti_spam || d.anti_link),
+    guardian: (d) => !!(d.guard_raid || d.guard_betray), aimod: (d) => !!d['ai_automod.enabled'], analytics: (d) => !!d.stats_channel, roblox: (d) => !!(d.roblox_levelup_stat || d.roblox_levelup_amount || d.roblox_verify_amount),
+  };
+  const modOn = (id) => !MODULE_ON[id] || MODULE_ON[id](draft);
+  const modLocked = (sec) => sec.tier !== 'free' && !tierOn(sec.tier);
   function entries() {
     const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
-    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], owner: ['Owner', 'key'] };
+    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], modules: ['Modules', 'star'], owner: ['Owner', 'key'] };
     const placed = new Set();
     const mkEntry = (id) => {
       placed.add(id);
+      if (byId[id] && MODULE_ON[id] && id !== current && (modLocked(byId[id]) || !modOn(id))) return null;
       if (byId[id]) return { id, name: byId[id].name, ic: SECTION_ICON[byId[id].icon], lock: byId[id].tier !== 'free' && !tierOn(byId[id].tier) ? byId[id].tier : '' };
       if (pse[id] && (id !== 'owner' || ownerMode)) return { id, name: pse[id][0], ic: pse[id][1], lock: '' };
       return null;
     };
     const groups = GROUPS.map(([name, ids]) => ({ name, items: ids.map(mkEntry).filter(Boolean) }));
-    const rest = secs().filter((x) => !placed.has(x.id)).map((x) => mkEntry(x.id));
+    const rest = secs().filter((x) => !placed.has(x.id)).map((x) => mkEntry(x.id)).filter(Boolean);
     if (rest.length) { const g = groups.find((x) => x.name === 'Plan & data'); g.items.push(...rest); }
     return groups.filter((g) => g.items.length);
   }
@@ -918,7 +946,7 @@
     const sec = secs().find((s) => s.id === id);
     const pse = pseudo.find((p) => p.id === id);
     const name = sec ? sec.name : pse ? pse.name : 'Owner';
-    const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : id === 'messages' ? 'Every message Rex sends, in one place. Edit them, add embeds and use variables.' : id === 'variables' ? 'Store data and use it anywhere with {name}. An empty variable is replaced with nothing.' : 'Rex owner controls for this server.';
+    const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : id === 'modules' ? 'Turn on what you need. Modules that are off live here instead of the top bar.' : id === 'messages' ? 'Every message Rex sends, in one place. Edit them, add embeds and use variables.' : id === 'variables' ? 'Store data and use it anywhere with {name}. An empty variable is replaced with nothing.' : 'Rex owner controls for this server.';
     const frame = [...banners(),
       h('div', { class: 'sec-head' }, h('h2', {}, name), sec && sec.tier !== 'free' && !tierOn(sec.tier) ? tierBadge(sec.tier) : null),
       h('p', { class: 'sec-desc' }, desc)];
@@ -930,6 +958,7 @@
     else if (id === 'transcripts') body.append(await transcriptsSection());
     else if (id === 'variables') body.append(await variablesSection());
     else if (id === 'messages') body.append(await messagesSection());
+    else if (id === 'modules') body.append(modulesSection());
     else if (id === 'owner' && ownerMode) body.append(ownerSection());
     refreshBar();
   }
