@@ -1314,3 +1314,17 @@ body.focus-mode .srv-bar, body.page-studio .srv-bar { display: none !important; 
   .emo-grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); max-height: 38vh; }
   .emo-grid button { height: 44px; }
 }
+
+/* Messages tab: a Discord-like preview */
+.dc-preview { background: #313338; color: #dbdee1; border-radius: 10px; padding: 12px; margin-top: 6px; line-height: 1.45; word-break: break-word; }
+.dc-preview .dc-head { margin-bottom: 4px; }
+.dc-preview .dc-emb { background: #2b2d31; border-left: 4px solid #2f8cff; border-radius: 6px; padding: 10px; margin-top: 8px; }
+.dc-preview code { background: #1e1f22; padding: 1px 5px; border-radius: 4px; }
+.dc-preview .mv { color: #9fd1ff; background: rgba(88, 101, 242, .22); border-radius: 4px; padding: 0 3px; }
+.dc-preview .spoiler { background: #1e1f22; color: transparent; border-radius: 4px; }
+.dc-preview .spoiler:hover { color: inherit; }
+#sec-body .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+#sec-body .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#sec-body .grid-2 label { display: grid; gap: 4px; }
+#sec-body textarea { width: 100%; box-sizing: border-box; }
+@media (max-width: 700px) { #sec-body .grid-2 { grid-template-columns: 1fr; } }

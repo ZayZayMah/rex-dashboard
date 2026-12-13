@@ -9,7 +9,7 @@ import re
 import secrets
 from agent import token_hash, safe_equal, _mask
 
-SENSITIVE_RE = re.compile(r"^(guard_|bot_gate_|priority_raid_|ultra_options\.(raid|auto)|appeals_enabled$)")
+SENSITIVE_RE = re.compile(r"^(guard_|bot_gate_|priority_raid_|ultra_options\.(raid|auto)|appeals_enabled$|msgs_sensitive$)")
 CODE_TTL, PROOF_TTL = 600, 900
 DEFAULT_TPL = {
     "subject": "{code} is your Rex confirmation code",

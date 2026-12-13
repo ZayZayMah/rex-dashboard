@@ -42,6 +42,7 @@ import providers
 import punish
 import restrict
 import vars as rvars
+import msgs as rmsgs
 from hub import Hub  # noqa: F401  (the Durable Object class must be exported from the main module)
 from schema import (
     SNOWFLAKE,
@@ -215,7 +216,7 @@ def _clean_origin(v):
     return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:", "vars:", "varv:", "varcat")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -1266,6 +1267,8 @@ class Default(WorkerEntrypoint):
                 return await self.api_redeem(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "transcripts" and method == "GET":
                 return await self.api_transcripts_list(session, gid)
+            if len(parts) == 5 and parts[4] == "messages":
+                return await self.api_messages(request, url, session, gid, method)
             if len(parts) == 5 and parts[4] == "variables":
                 return await self.api_variables(request, url, session, gid, method)
         raise HttpError(404, "not_found", "Not found.")
@@ -1726,6 +1729,29 @@ class Default(WorkerEntrypoint):
             raise HttpError(404, "not_found", "This transcript has been deleted or has expired.")
         return json_response(tr, headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, max-age=30"})
 
+    async def api_messages(self, request, url, session, gid, method):
+        access = self.guild_access(session, gid)
+        if method == "GET":
+            return json_response(await rmsgs.listing(self, gid))
+        self.check_mutation(request, url, session)
+        if not access["admin"]:
+            raise HttpError(403, "forbidden", "Only a server admin can change messages.")
+        q = parse_qs(url.query)
+        if method == "DELETE":
+            res = await rmsgs.remove_custom(self, gid, (q.get("name") or [""])[0])
+        else:
+            raw = await self.read_json(request, 64 * 1024)
+            if (q.get("kind") or [""])[0] == "premade":
+                if await rmsgs.sensitive(self, str(raw.get("key") or "")):
+                    import verify
+                    if await verify.needs_check(self, session, ["msgs_sensitive"]):
+                        raise HttpError(403, "verify_required", "Confirm it's you with the emailed code first.",
+                                        {"keys": ["msgs_sensitive"], "labels": ["a protection message"], "server": ""})
+                res = await rmsgs.save_premade(self, gid, raw)
+            else:
+                res = await rmsgs.save_custom(self, gid, raw, method == "POST")
+        return json_response(res, status=200 if res.get("ok") else 400)
+
     async def api_variables(self, request, url, session, gid, method):
         access = self.guild_access(session, gid)
         index = await self.store.get("bot:guilds") or {}
@@ -2038,6 +2064,18 @@ class Default(WorkerEntrypoint):
             if (await self.store.get("varcat") or {}).get("items") != items:
                 await self.store.put("varcat", {"items": items})
             return json_response({"ok": True, "n": len(items)})
+        if tail == ["msgcat"] and method == "POST":
+            raw = await self.read_json(request, 256 * 1024)
+            items = [{"key": clean_str(i.get("key"), 40), "name": clean_str(i.get("name"), 60), "group": clean_str(i.get("group"), 30),
+                      "desc": clean_str(i.get("desc"), 200), "content": clean_str(i.get("content"), 2000),
+                      "embeds": rmsgs.clean_embeds(i.get("embeds")), "vars": [clean_str(v, 40) for v in (i.get("vars") or [])[:30]],
+                      "sensitive": bool(i.get("sensitive"))} for i in (raw.get("items") or [])[:100]]
+            if (await self.store.get("msgcat") or {}).get("items") != items:
+                await self.store.put("msgcat", {"items": items})
+            return json_response({"ok": True, "n": len(items)})
+        if tail == ["msgs"] and method == "GET":
+            gid = (parse_qs(urlparse(request.url).query).get("gid") or [""])[0]
+            return json_response(await rmsgs.doc(self, gid) if gid.isdigit() else {"custom": {}, "over": {}})
         if tail == ["vars"] and method == "GET":
             gid = (parse_qs(urlparse(request.url).query).get("gid") or [""])[0]
             return json_response(await rvars.bot_get(self, gid) if gid.isdigit() else {"defs": {}, "values": {}})
