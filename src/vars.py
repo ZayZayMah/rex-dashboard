@@ -9,7 +9,7 @@ import re
 
 LIMITS = {"free": 10, "premium": 25, "priority": 100, "ultra": 0}   # 0 = unlimited
 TYPES = ("user", "server", "channel")
-NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
+NAME_RE = re.compile(r"^[a-z][a-z0-9_]{0,19}$")
 MAX_VALUE = 500
 MAX_ENTRIES = 2000
 BLOCKED = re.compile(r"(password|token|secret|email|e-mail|ip_?addr|^ip$)", re.I)
@@ -44,12 +44,12 @@ def _reserved(cat_items, name):
 
 
 async def create(w, gid, tier, raw):
-    name = _clip(raw.get("name"), 30).strip().lower().replace(" ", "_")
+    name = _clip(raw.get("name"), 40).strip().lower().replace(" ", "_")
     typ = _clip(raw.get("type"), 10)
     if typ not in TYPES:
         return {"ok": False, "error": "Pick a type: per person, per server or per channel."}
     if not NAME_RE.match(name):
-        return {"ok": False, "error": "Names start with a letter and use only a-z, 0-9 and _ (max 30)."}
+        return {"ok": False, "error": "Names start with a letter and use only a-z, 0-9 and _ (max 20)."}
     if name.endswith("_msg"):
         return {"ok": False, "error": "Names ending in _msg are kept for custom messages."}
     if BLOCKED.search(name):
