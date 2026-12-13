@@ -205,6 +205,15 @@ async def http(method, url, headers=None, body=None):
     return int(resp.status), await resp.text()
 
 
+STATIC_ORIGIN = "https://rex.g7m4fcmnz9.workers.dev"   # what the static files were built with; swapped for the main address when served
+
+
+def _clean_origin(v):
+    """Only a plain https://host address (no path); anything else is dropped."""
+    v = str(v or "").strip().rstrip("/")
+    return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
+
+
 HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
@@ -498,11 +507,25 @@ class Default(WorkerEntrypoint):
             raise HttpError(503, "storage_missing", "The REX_KV storage binding is missing.")
         return Store(kv, getattr(self.env, "HUB", None))
 
+    def site_origins(self):
+        """(main address, all accepted addresses). Set in owner tools; PUBLIC_URL is the fallback main address."""
+        site = (_CACHE.get("site") or (0, {}))[1] or {}
+        main = (site.get("primary_url") or self.cfg("PUBLIC_URL") or "").rstrip("/")
+        allowed = {u for u in ([main] + list(site.get("alt_urls") or [])) if u}
+        return main, allowed
+
     def public_origin(self, url):
-        configured = self.cfg("PUBLIC_URL")
-        if configured:
-            return configured.rstrip("/")
-        return f"{url.scheme}://{url.netloc}"
+        """The address this request came in on, when it is one of the accepted addresses (so both work);
+        otherwise the main address; with nothing configured, simply the address of the request."""
+        here = f"{url.scheme}://{url.netloc}"
+        main, allowed = self.site_origins()
+        if here in allowed:
+            return here
+        return main or here
+
+    def main_origin(self, url):
+        """The address to put in links that leave the site (emails, sitemap, bot links)."""
+        return self.site_origins()[0] or self.public_origin(url)
 
     def missing_config(self, *names):
         return [n for n in names if not self.cfg(n)]
@@ -536,6 +559,8 @@ class Default(WorkerEntrypoint):
             "maint": {"on": bool(maint.get("on")), "title": clean_str(maint.get("title"), 80) or "We'll be right back",
                       "desc": clean_str(maint.get("desc"), 300) or "We're currently under maintenance. Please try again later."},
             "support_url": clean_str(site.get("support_url"), 200),
+            "primary_url": _clean_origin(site.get("primary_url")),
+            "alt_urls": [u for u in (_clean_origin(x) for x in (site.get("alt_urls") or [])) if u][:5],
             "beta": {k: (site.get("beta") or {}).get(k) if (site.get("beta") or {}).get(k) in BETA_STATES else "off" for k in BETA_FEATURES},
             "testers": [t for t in (site.get("testers") or []) if isinstance(t, str) and SNOWFLAKE.match(t)][:40],
         }
@@ -614,6 +639,13 @@ class Default(WorkerEntrypoint):
             return stop
         if path == "/api/restricted" and method == "GET":
             return json_response(await restrict.info(self, request, await self.get_session(request)))
+        if path.startswith("/auth/") or path in ("/sitemap.xml", "/robots.txt"):
+            await self.get_site()                                         # so the accepted addresses are known on a cold start
+        if path in ("/sitemap.xml", "/robots.txt") and method == "GET":
+            res = await self.env.ASSETS.fetch(f"{url.scheme}://{url.netloc}/__static" + path)
+            text = await res.text()
+            text = text.replace(STATIC_ORIGIN, self.main_origin(url))
+            return Response(text, status=200, headers={"Content-Type": "application/xml; charset=utf-8" if path.endswith("xml") else "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300"})
         if path == "/auth/login" and method == "GET":
             return await self.auth_login(url)
         if path == "/auth/callback" and method == "GET":
@@ -1428,6 +1460,7 @@ class Default(WorkerEntrypoint):
         return json_response({
             "advent": {"on": adv["on"], "day": adv["day"]},
             "theme": site["theme"], "maintenance": site["maint"], "support_url": self.support_url,
+            "primary_url": site["primary_url"], "alt_urls": site["alt_urls"],
             "beta": {k: self.beta_on(site, k) for k in BETA_FEATURES},
             "invite_url": self.invite_url(), "login_ready": not self.missing_config("DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET"),
         }, headers={"Cache-Control": "public, max-age=15"})
@@ -1778,6 +1811,18 @@ class Default(WorkerEntrypoint):
                 site["beta"] = cur
             if isinstance(body.get("testers"), list):
                 site["testers"] = [str(t) for t in body["testers"] if SNOWFLAKE.match(str(t))][:40]
+            if "primary_url" in body or "alt_urls" in body:
+                if "primary_url" in body:
+                    raw = clean_str(body.get("primary_url"), 200)
+                    if raw and not _clean_origin(raw):
+                        raise HttpError(400, "bad_request", "The main address must look like https://rex.example.workers.dev")
+                    site["primary_url"] = _clean_origin(raw)
+                if "alt_urls" in body:
+                    items = body.get("alt_urls") if isinstance(body.get("alt_urls"), list) else []
+                    cleaned = [_clean_origin(x) for x in items]
+                    if any(not c for c in cleaned):
+                        raise HttpError(400, "bad_request", "Every extra address must look like https://rex.example.workers.dev")
+                    site["alt_urls"] = cleaned[:5]
             if "support_url" in body:
                 link = clean_str(body.get("support_url"), 200)
                 if link and not link.startswith("https://"):
@@ -2120,7 +2165,7 @@ class Default(WorkerEntrypoint):
         pun = await punish.take_undos(self)
         hot = bool(pending) or bool(rbx_events) or bool(adv_grants) or bool(bst) or bool(pun) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
         xpq = await self.store.get("xpq") or {}
-        return json_response({"pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "bst": bst, "pun": pun, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
+        return json_response({"site": self.site_origins()[0], "pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "bst": bst, "pun": pun, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
 
     async def bot_ack(self, body, url=None):
         if not isinstance(body, dict):
