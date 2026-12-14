@@ -2123,11 +2123,11 @@ class Default(WorkerEntrypoint):
                 await self.store.put("varcat", {"items": items})
             return json_response({"ok": True, "n": len(items)})
         if tail == ["msgcat"] and method == "POST":
-            raw = await self.read_json(request, 256 * 1024)
+            raw = await self.read_json(request, 900 * 1024)
             items = [{"key": clean_str(i.get("key"), 40), "name": clean_str(i.get("name"), 60), "group": clean_str(i.get("group"), 30),
                       "desc": clean_str(i.get("desc"), 200), "content": clean_str(i.get("content"), 2000),
                       "embeds": rmsgs.clean_embeds(i.get("embeds")), "vars": [clean_str(v, 40) for v in (i.get("vars") or [])[:30]],
-                      "sensitive": bool(i.get("sensitive"))} for i in (raw.get("items") or [])[:100]]
+                      "sensitive": bool(i.get("sensitive"))} for i in (raw.get("items") or [])[:500]]
             if (await self.store.get("msgcat") or {}).get("items") != items:
                 await self.store.put("msgcat", {"items": items})
             return json_response({"ok": True, "n": len(items)})
@@ -2307,7 +2307,8 @@ class Default(WorkerEntrypoint):
         pun = await punish.take_undos(self)
         hot = bool(pending) or bool(rbx_events) or bool(adv_grants) or bool(bst) or bool(pun) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
         xpq = await self.store.get("xpq") or {}
-        return json_response({"site": self.site_origins()[0], "pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "bst": bst, "pun": pun, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
+        msgidx = (await self.store.get("msgidx") or {}).get("g", [])[:500]
+        return json_response({"site": self.site_origins()[0], "msgs": msgidx, "pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "bst": bst, "pun": pun, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
 
     async def bot_ack(self, body, url=None):
         if not isinstance(body, dict):
