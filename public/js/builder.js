@@ -58,7 +58,7 @@ window.rexBuilder = (function () {
     ['Voice', ['move_voice', 'disconnect_voice']],
     ['Moderation', ['kick', 'ban', 'unban', 'timeout', 'remove_timeout']],
     ['Rex', ['send_form', 'create_ticket', 'set_toggle', 'log']],
-    ['Flow', ['wait', 'branch', 'stop']],
+    ['Flow', ['wait', 'branch', 'fork', 'stop']],
   ];
   const F = (k, t, l, extra) => Object.assign({ k, t, l }, extra || {});
   const WHO = [['user', 'The person who ran it'], ['target', 'The picked user']];
@@ -113,6 +113,7 @@ window.rexBuilder = (function () {
     reply_trigger: { i: '↩️', n: 'Reply to the message', d: 'For the keyword event: replies to the message that matched.', f: [F('text', 'area', 'Reply', { vars: 1 })] },
     create_thread: { i: '🧵', n: 'Start a thread', d: 'Its link is {var.thread}.', f: [F('channel', 'channel', 'Channel (empty = here)'), F('name', 'text', 'Thread name', { vars: 1 })] },
     react_last: { i: '😀', n: 'React to my last message', d: 'Adds a reaction to the message sent just before.', f: [F('emoji', 'text', 'Emoji')] },
+    fork: { i: '🔱', n: 'Split into paths', d: 'Connect several things to this one block. Every path runs, one after the other.', f: [] },
     branch: { i: '🔀', n: 'If / else', d: 'Do different things depending on a condition.', f: [] },
   };
   const DEF = {
@@ -120,7 +121,7 @@ window.rexBuilder = (function () {
     add_role: { role: '', to: 'user' }, remove_role: { role: '', to: 'user' }, create_role: { name: '', color: '' }, create_channel: { name: '', kind: 'text', category: '', private: false },
     kick: { to: 'target', reason: '' }, ban: { to: 'target', reason: '' }, timeout: { to: 'target', minutes: 10, reason: '' }, send_form: { title: 'Form', questions: [''], channel: '' },
     create_ticket: { ticket_type: '' }, set_toggle: { key: 'anti_ping_enabled', mode: 'toggle' }, wait: { seconds: 2 }, log: { text: '' },
-    branch: { if: { kind: 'is_staff', value: '' }, then: [], else: [] },
+    branch: { if: { kind: 'is_staff', value: '' }, then: [], else: [] }, fork: { paths: [[], []] },
     image_card: { card: null, text: '', channel: '', name: '' }, poll: { question: '', options: ['', ''], channel: '', name: '' }, edit_message: { ref: 'last', text: '', title: '', description: '' },
     delete_message: { ref: 'last', after: 0 }, pin: { ref: 'last' }, react: { ref: 'last', emoji: '👍' }, thread: { ref: 'last', title: 'Discussion' }, set_var: { name: '', value: '' }, store_var: { name: '', op: 'set', value: '', whose: 'actor' },
     delete_trigger_message: {}, pin_trigger_message: {}, reply_trigger: { text: '' }, create_thread: { channel: '', name: '' }, react_last: { emoji: '👍' },
@@ -310,7 +311,7 @@ window.rexBuilder = (function () {
         case 'role': el = h('select', { disabled: dis, onchange: (e) => set1(e.target.value) }, h('option', { value: '' }, f.empty || 'Choose a role'), roles.map((r) => h('option', { value: r.id }, r.name))); el.value = v || ''; break;
         case 'tickettype': el = h('select', { disabled: dis, onchange: (e) => set1(e.target.value) }, h('option', { value: '' }, 'Default ticket'), ttypes().filter((t) => t.action !== 'link').map((t) => h('option', { value: t.label }, t.label))); el.value = v || ''; break;
         case 'label': el = h('input', { type: 'text', value: v || '', maxlength: 20, placeholder: 'e.g. welcome', disabled: dis, oninput: (e) => { e.target.value = e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''); set1(e.target.value); } }); break;
-        case 'ref': { const names = []; (function walk(bs) { (bs || []).forEach((x) => { if (x.name && ['message', 'embed', 'image_card', 'poll'].includes(x.type)) names.push(x.name); if (x.type === 'branch') { walk(x.then); walk(x.else); } }); })(list[editing] ? list[editing].blocks : []);
+        case 'ref': { const names = []; (function walk(bs) { (bs || []).forEach((x) => { if (x.name && ['message', 'embed', 'image_card', 'poll'].includes(x.type)) names.push(x.name); if (x.type === 'fork') (x.paths || []).forEach(walk); if (x.type === 'branch') { walk(x.then); walk(x.else); } }); })(list[editing] ? list[editing].blocks : []);
           el = h('select', { disabled: dis, onchange: (e) => set1(e.target.value) }, h('option', { value: 'last' }, 'The last message sent'), [...new Set(names)].map((n) => h('option', { value: n }, 'Label: ' + n))); el.value = v || 'last'; break; }
         case 'strlist': {
           const box = h('div', { class: 'tt-q' });
@@ -392,6 +393,12 @@ window.rexBuilder = (function () {
           card.append(h('div', { class: 'bld-split' },
             h('div', { class: 'bld-branch yes' }, h('div', { class: 'bld-bt' }, '✔ Then'), flow(b.then, rerender, depth + 1)),
             h('div', { class: 'bld-branch no' }, h('div', { class: 'bld-bt' }, '✖ Otherwise'), flow(b.else, rerender, depth + 1))));
+        } else if (b.type === 'fork') {
+          if (!Array.isArray(b.paths) || b.paths.length < 2) b.paths = [[], []];
+          card.append(h('div', { class: 'bld-split bld-fork' }, b.paths.map((pth, k) => h('div', { class: 'bld-branch yes' },
+            h('div', { class: 'bld-bt' }, 'Path ' + (k + 1), b.paths.length > 2 ? h('button', { type: 'button', class: 'bld-mini bad', disabled: dis, 'aria-label': 'Remove path ' + (k + 1), onclick: () => { b.paths.splice(k, 1); commit(); rerender(); } }, '✕') : null),
+            flow(pth, rerender, depth + 1)))),
+            h('button', { type: 'button', class: 'btn ghost sm', disabled: dis || b.paths.length >= 4 ? true : null, onclick: () => { b.paths.push([]); commit(); rerender(); } }, '+ Add a path'));
         } else {
           card.append(h('div', { class: 'bld-body' }, def.f.map((f) => field(b, f, rerender))));
         }
@@ -403,7 +410,7 @@ window.rexBuilder = (function () {
       const col = h('div', { class: 'bld-flow' });
       const palette = (at) => {
         const pop = h('div', { class: 'bld-pal' }, GROUPS.map(([g, types]) => h('div', {}, h('div', { class: 'bld-pg' }, g),
-          h('div', { class: 'bld-pi' }, types.filter((t) => !(t === 'send_form' && (!isCmd || depth > 0 || blocks.length > 0 && at !== 0)) && !(t === 'branch' && depth >= 3)).map((t) =>
+          h('div', { class: 'bld-pi' }, types.filter((t) => !(t === 'send_form' && (!isCmd || depth > 0 || blocks.length > 0 && at !== 0)) && !((t === 'branch' || t === 'fork') && depth >= 3)).map((t) =>
             h('button', { type: 'button', onclick: () => { blocks.splice(at, 0, Object.assign({ type: t }, clone(DEF[t]))); commit(); rerender(); } }, h('span', {}, BLOCKS[t].i), h('b', {}, BLOCKS[t].n), h('em', {}, BLOCKS[t].d)))))));
         return pop;
       };
@@ -488,7 +495,7 @@ window.rexBuilder = (function () {
 
       /* block cards as nodes */
       blocks.forEach((b, i) => {
-        const wide = b.type === 'branch';
+        const wide = b.type === 'branch' || b.type === 'fork';
         const node = h('div', { class: 'sb-node' + (wide ? ' wide' : ''), 'data-i': String(i) }, cardFor(blocks, b, i, rerender, 0, true));
         node.style.width = (wide ? 640 : NW) + 'px';
         els[i] = node; world.append(node);
@@ -707,6 +714,12 @@ window.rexBuilder = (function () {
           if (GONE.includes(c.trigger) && (b.type === 'dm' || ['add_role', 'remove_role', 'toggle_role', 'timeout', 'set_nick'].includes(b.type))) wrn('The person has already left or been banned, so this can’t reach them.');
           if (b.type === 'wait' && (b.seconds || 0) > 60) wrn('Waits ' + b.seconds + ' seconds. Are you sure you meant that long?');
           if (b.type === 'stop' && i < blocks.length - 1) stopped = true;
+          if (b.type === 'fork') {
+            if ((b.paths || []).every((pp) => !pp.length)) wrn('Every path of this split is empty. It does nothing.');
+            if (out.length === startRows) add('ok', title, 'Runs every path below, one after the other.');
+            (b.paths || []).forEach((pp) => walk(pp, depth + 1, true));
+            return;
+          }
           if (b.type === 'branch') {
             const k = b.if || {};
             if (['has_role', 'channel_is'].includes(k.kind) && !k.value) err('The condition has nothing chosen to check.');
