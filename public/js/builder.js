@@ -562,7 +562,7 @@ window.rexBuilder = (function () {
         h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Zoom out', onclick: () => { const [cx, cy] = centre(); zoomAt(view.z / 1.2, cx, cy); } }, '−'), zoomLbl,
         h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Zoom in', onclick: () => { const [cx, cy] = centre(); zoomAt(view.z * 1.2, cx, cy); } }, '+'),
         h('button', { type: 'button', class: 'btn ghost sm', onclick: fit }, 'Fit all'), h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { view.z = 1; view.x = 40; view.y = 40; apply(); } }, '100%'),
-        h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: tidy }, 'Tidy up'),
+        h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: tidy }, 'Tidy up'), h('button', { type: 'button', class: 'btn sm', onclick: () => testFlow(c) }, '▶ Test'),
         h('span', { class: 'grow' }), h('span', { class: 'muted small sb-hint' }, 'Blocks run top to bottom. Drag a block by its title, drag the background to move around, scroll or pinch to zoom.'));
       const wrap = h('div', { class: 'sb' }, side, h('div', { class: 'sb-main' }, bar, vp));
       requestAnimationFrame(() => { place(); apply(); if (!board.seen) { board.seen = true; view.z = 0.85; view.x = Math.max(20, (vp.clientWidth - NW * 0.85) / 2); view.y = 30; apply(); } });
@@ -875,6 +875,49 @@ window.rexBuilder = (function () {
       };
       draw();
       return box;
+    }
+    /* ---------------------------------------------------------- Test mode: a dry run in a simulated Discord */
+    function testFlow(c) {
+      const gid = new URLSearchParams(location.search).get('id');
+      const chans = guild.channels.filter((x) => x.type === 'text' || x.type === 'announcement');
+      const ch = h('select', { 'aria-label': 'Channel to test in' }, chans.map((x) => h('option', { value: x.id }, '#' + x.name)));
+      const asT = h('input', { type: 'checkbox', checked: true });
+      const results = h('div', { class: 'stack' }), sim = h('div', { class: 'dc-preview', style: 'min-height:80px' });
+      const back = h('div', { style: 'position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.72);display:grid;place-items:center;padding:16px;overflow:auto' });
+      const close = () => back.remove();
+      const COL = { ok: '#3ddc84', warn: '#f5c542', bad: '#ff5a5a', idle: '#3a3f4d' };
+      const dot = (st) => h('span', { style: 'width:12px;height:12px;border-radius:50%;flex:none;background:' + COL[st] + ';box-shadow:' + (st === 'idle' ? 'none' : '0 0 10px ' + COL[st]) });
+      const run = h('button', { class: 'btn', type: 'button' }, '▶ Run test');
+      const status = h('div', { class: 'muted small', role: 'status' }, 'Nothing real is sent, changed or deleted. Rex runs your blocks as you, in the channel you pick.');
+      const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+      run.addEventListener('click', async () => {
+        run.disabled = true; results.replaceChildren(); sim.replaceChildren(); status.textContent = 'Sending to Rex...';
+        try {
+          const r = await api('/api/guilds/' + encodeURIComponent(gid) + '/builder-test', { method: 'POST', body: { kind: isCmd ? 'command' : 'event', channel: ch.value, as_target: asT.checked, blocks: clone(c.blocks) } });
+          const res = await waitForResult(r.id);
+          const e0 = Object.values(res.errors || {})[0];
+          if (e0) { status.textContent = e0; return; }
+          const out = res.out || {};
+          let rep; try { rep = JSON.parse(Object.keys(out).sort().map((k) => out[k]).join('')); } catch (er) { status.textContent = 'Rex sent back something unreadable.'; return; }
+          if (rep.error) { results.append(h('div', { class: 'tr-item' }, dot('bad'), h('div', { class: 'grow' }, h('b', {}, 'Rex could not accept this flow'), h('div', { class: 'muted small' }, rep.error)))); status.textContent = 'Red: fix this first.'; return; }
+          const rows = (rep.steps || []).map((st) => { const dt = dot('idle'); const row = h('div', { class: 'tr-item', style: 'margin-left:' + (st.d * 16) + 'px' }, dt, h('div', { class: 'grow' }, h('b', {}, (BLOCKS[st.t] || { n: st.t }).n), h('div', { class: 'muted small' }, st.n))); results.append(row); return { st, dt }; });
+          status.textContent = 'Running...';
+          for (const { st, dt } of rows) {   // a light runs down the blocks
+            dt.style.cssText = dot(st.s).style.cssText; dt.scrollIntoView({ block: 'nearest' });
+            if (st.p) sim.insertAdjacentHTML('beforeend', '<div style="margin-bottom:10px"><b>Rex</b> <span class="muted small">APP</span> <span class="muted small">' + esc(st.p.where) + '</span><br>' + (st.p.text ? esc(st.p.text) : '') + (st.p.embeds || []).map((e) => '<div class="dc-emb" style="border-left-color:#' + (e.color || '2f8cff') + '">' + (e.title ? '<b>' + esc(e.title) + '</b><br>' : '') + esc(e.description || '') + '</div>').join('') + '</div>');
+            await new Promise((ok) => setTimeout(ok, 320));
+          }
+          if (!rows.length) sim.append('Nothing to show yet. Add some blocks.');
+          status.textContent = rep.worst === 'bad' ? 'Red: something would fail.' : rep.worst === 'warn' ? 'Yellow: check the highlighted blocks.' : 'Green: everything checks out.';
+        } catch (e) { status.textContent = e.message; } finally { run.disabled = false; }
+      });
+      const card = h('div', { class: 'well', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Test this flow', style: 'background:#14171d;width:min(900px,100%);display:grid;gap:12px' },
+        h('div', { class: 'row' }, h('b', { class: 'grow' }, '▶ Test ' + (isCmd ? '/' + (c.name || 'command') : (c.name || 'event'))), h('button', { class: 'btn ghost sm', type: 'button', onclick: close }, 'Close')),
+        h('div', { class: 'row' }, h('label', {}, 'Channel ', ch), h('label', { class: 'bld-check' }, asT, ' You are the target'), run), status,
+        h('div', { class: 'muted small' }, '🟢 worked   🟡 needs input, cannot be tested here, or are you sure   🔴 error'),
+        h('div', { class: 'grid-2' }, results, h('div', {}, h('b', {}, 'Simulated Discord'), sim)));
+      back.append(card); document.body.append(back);
+      back.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); }); run.focus();
     }
     function paint() {
       root.replaceChildren(editing === null ? listView() : editor(list[editing]));
