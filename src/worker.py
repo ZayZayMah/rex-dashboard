@@ -1268,6 +1268,8 @@ class Default(WorkerEntrypoint):
                 return await self.api_redeem(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "transcripts" and method == "GET":
                 return await self.api_transcripts_list(session, gid)
+            if len(parts) == 5 and parts[4] == "builder-test" and method == "POST":
+                return await self.api_builder_test(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "webhooks":
                 return await self.api_webhooks(request, url, session, gid, method)
             if len(parts) == 5 and parts[4] == "messages":
@@ -1731,6 +1733,28 @@ class Default(WorkerEntrypoint):
         if not tr:
             raise HttpError(404, "not_found", "This transcript has been deleted or has expired.")
         return json_response(tr, headers={"X-Robots-Tag": "noindex, nofollow", "Cache-Control": "private, max-age=30"})
+
+    async def api_builder_test(self, request, url, session, gid):
+        access = self.guild_access(session, gid)
+        self.check_mutation(request, url, session)
+        if not access["admin"]:
+            raise HttpError(403, "forbidden", "Only a server admin can test flows.")
+        user = session["user"]
+        if rate_limited("bt:" + user["id"], 20, 300):
+            raise HttpError(429, "slow_down", "That is a lot of tests. Wait a minute.")
+        raw = await self.read_json(request, 64 * 1024)
+        blocks = raw.get("blocks")
+        if not isinstance(blocks, list) or len(blocks) > 60:
+            raise HttpError(400, "bad_request", "Nothing to test.")
+        encoded = json.dumps(blocks, separators=(",", ":"))
+        if len(encoded) > 24000:
+            raise HttpError(400, "too_big", "This flow is too big to test in one go.")
+        rid = secrets.token_hex(6)
+        chan = str(raw.get("channel") or "")
+        await self.enqueue(gid, {"id": rid, "ts": now(), "by": user["id"], "byname": user["name"], "op": "builder_test", "silent": True,
+                                 "args": {"blocks": encoded, "channel": chan if SNOWFLAKE.match(chan) else "", "as_target": bool(raw.get("as_target", True)),
+                                          "kind": "event" if raw.get("kind") == "event" else "command"}})
+        return json_response({"queued": True, "id": rid}, status=202)
 
     async def api_webhooks(self, request, url, session, gid, method):
         access = self.guild_access(session, gid)
