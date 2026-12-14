@@ -16,7 +16,7 @@ window.rexBuilder = (function () {
     ['{role}', 'Role involved (role events)'], ['{emoji}', 'Emoji involved (reaction events)'], ['{reviewer}', 'Staff who reviewed an application or appeal'], ['{level}', 'New level (level up)'],
     ['{prize}', 'Giveaway prize'], ['{winners}', 'Giveaway winners (mentions)'], ['{winner_count}', 'Number of winners'], ['{message_link}', 'Link to the message'], ['{reason}', 'Reason given'],
     ['{case}', 'Warning or case number'], ['{incident}', 'Raid / betrayal incident ID'], ['{until}', 'Timeout end time'], ['{invite}', 'Invite code used'], ['{name}', 'Name of the thing (channel, role, thread)'], ['{remaining}', 'Items or time remaining'],
-    ['{loop}', 'The round number inside a Repeat block (1, 2, 3...)'], ['{var.name}', 'A variable you set with "Set a variable" or "Pick at random"'], ['{counter.name}', 'A server counter'], ['{ucount.name}', 'The person\'s own counter'],
+    ['{name_OPT}', 'A command option you made. Add [id], [name] or another part, like {user_OPT[id]}'], ['{loop}', 'The round number inside a Repeat block (1, 2, 3...)'], ['{var.name}', 'A variable you set with "Set a variable" or "Pick at random"'], ['{counter.name}', 'A server counter'], ['{ucount.name}', 'The person\'s own counter'],
   ];
   const TOGGLES = [['anti_ping_enabled', 'Anti-ping'], ['anti_spam', 'Anti-spam'], ['anti_link', 'Anti-link'], ['anti_swear', 'Anti-swear'], ['automod', 'AutoMod'],
     ['anti_alt', 'Anti-alt'], ['welcome_embed', 'Welcome embed'], ['leave_embed', 'Leave embed'], ['levels_enabled', 'Levels'], ['economy_enabled', 'Economy'], ['games_enabled', 'Games']];
@@ -653,7 +653,7 @@ window.rexBuilder = (function () {
           if (/^answer\.[1-5]$/.test(n)) { if (!isCmd) add('warn', title, m + ' only works in commands with a form.'); return m; }
           if (!known.has(n)) { add('warn', title, m + " isn't a variable Rex knows. Did you spell it right? It will show as plain text."); return m; }
           if (!isCmd && (n === 'text')) add('warn', title, m + ' only works in commands where people type text.');
-          if (isCmd && n.startsWith('target') && !(c.options && c.options.user)) add('warn', title, m + ' needs "Let people pick a user" switched on for this command.');
+          if (isCmd && n.startsWith('target') && !(c.options && c.options.user) && !(c.options_list || []).some((q) => q.type === 'user')) add('warn', title, m + ' needs "Let people pick a user" switched on for this command.');
           return m;
         });
         if (/@(everyone|here)/.test(String(txt || ''))) add('warn', title, 'This pings @everyone / @here. Are you sure?');
@@ -817,7 +817,8 @@ window.rexBuilder = (function () {
           h('div', { class: 'bld-f' }, h('span', { class: 'bld-fl' }, 'Who can see it in the / menu'),
             (() => { const s = h('select', { disabled: dis, onchange: (e) => { c.visibility.see = e.target.value; commit(); } }, [['use', 'Same as who can use it'], ['everyone', 'Everyone sees it (only the people above can run it)'], ['staff', 'Only staff see it']].map(([a, b]) => h('option', { value: a }, b))); s.value = c.visibility.see || 'use'; return s; })(),
             h('span', { class: 'muted small' }, 'Discord can only hide a command from people without a permission (staff). To hide it from one particular role, open Server Settings → Integrations → Rex in Discord.')),
-          h('div', { class: 'bld-f' }, h('span', { class: 'bld-fl' }, 'Options'),
+          optionBlocks(c),
+          h('div', { class: 'bld-f' }, h('span', { class: 'bld-fl' }, 'Simple options (older)'),
             h('label', { class: 'bld-check' }, h('input', { type: 'checkbox', checked: c.options.user ? true : null, disabled: dis, onchange: (e) => { c.options.user = e.target.checked; commit(); } }), ' Let people pick a user ({target})'),
             h('label', { class: 'bld-check' }, h('input', { type: 'checkbox', checked: c.options.text ? true : null, disabled: dis, onchange: (e) => { c.options.text = e.target.checked; commit(); } }), ' Let people type some text ({text})'),
             h('label', { class: 'bld-check' }, h('input', { type: 'checkbox', checked: c.ephemeral ? true : null, disabled: dis, onchange: (e) => { c.ephemeral = e.target.checked; commit(); } }), ' Only the person who ran it sees the reply')));
@@ -851,6 +852,30 @@ window.rexBuilder = (function () {
       paintC(); return h('div', {}, sel, chips);
     }
 
+    /* Command options as blocks: type, name people see, variable name ({name_OPT}). */
+    const OPT_TYPES = [['user', 'User'], ['channel', 'Channel'], ['category', 'Category'], ['role', 'Role'], ['text', 'Text'], ['number', 'Number'], ['yes_no', 'Yes / no'], ['time', 'Time (like 2d = 2 days)']];
+    const OPT_PARTS = { user: 'id, name, mention, username, avatar', channel: 'id, name, mention, type', category: 'id, name', role: 'id, name, mention, color', text: 'value', number: 'value', yes_no: '', time: 'seconds, minutes, hours, days, text' };
+    function optionBlocks(c) {
+      if (!Array.isArray(c.options_list)) c.options_list = [];
+      const box = h('div', { class: 'bld-f' }, h('span', { class: 'bld-fl' }, 'Option blocks (up to 8)'));
+      const draw = () => {
+        box.replaceChildren(h('span', { class: 'bld-fl' }, 'Option blocks (up to 8)'),
+          ...c.options_list.map((o, i) => {
+            const inp = (k, ph, max, tr) => h('input', { type: 'text', value: o[k] || '', maxlength: max, placeholder: ph, disabled: dis, 'aria-label': ph, oninput: (e) => { o[k] = tr ? tr(e.target.value) : e.target.value; commit(); if (k === 'var' || k === 'name') hint.textContent = hintText(); } });
+            const hintText = () => 'Use {' + (o.var || o.name || 'name').replace(/-/g, '_') + '_OPT}' + (OPT_PARTS[o.type] ? ' or {' + (o.var || o.name || 'name').replace(/-/g, '_') + '_OPT[' + OPT_PARTS[o.type].split(',')[0] + ']}. Parts: ' + OPT_PARTS[o.type] : '');
+            const hint = h('div', { class: 'muted small' }, hintText());
+            const type = h('select', { disabled: dis, 'aria-label': 'Option type', onchange: (e) => { o.type = e.target.value; commit(); draw(); } }, OPT_TYPES.map(([a, b]) => h('option', { value: a }, b))); type.value = o.type || 'text';
+            return h('div', { class: 'bld-card', style: 'padding:10px;display:grid;gap:6px' },
+              h('div', { class: 'row' }, type, h('span', { class: 'grow' }), h('button', { type: 'button', class: 'bld-mini bad', disabled: dis, 'aria-label': 'Remove option', onclick: () => { c.options_list.splice(i, 1); commit(); draw(); } }, '✕')),
+              inp('name', 'Name people see (like reason)', 32, (v) => v.toLowerCase().replace(/[^a-z0-9_-]/g, '')), inp('var', 'Variable name (like why)', 20, (v) => v.toLowerCase().replace(/[^a-z0-9_]/g, '')), inp('description', 'Short description', 90),
+              o.type === 'text' ? h('input', { type: 'text', value: (o.choices || []).join(', '), maxlength: 200, placeholder: 'Choices, separated by commas (optional)', disabled: dis, 'aria-label': 'Choices', oninput: (e) => { o.choices = e.target.value.split(',').map((x) => x.trim()).filter(Boolean).slice(0, 10); commit(); } }) : null,
+              h('label', { class: 'bld-check' }, h('input', { type: 'checkbox', checked: o.required ? true : null, disabled: dis, onchange: (e) => { o.required = e.target.checked; commit(); } }), ' Required'), hint);
+          }),
+          h('button', { type: 'button', class: 'btn ghost sm', disabled: dis || c.options_list.length >= 8 ? true : null, onclick: () => { c.options_list.push({ type: 'text', name: '', var: '', description: '', required: false, choices: [] }); commit(); draw(); } }, '+ Add an option'));
+      };
+      draw();
+      return box;
+    }
     function paint() {
       root.replaceChildren(editing === null ? listView() : editor(list[editing]));
       if (errors[spec.key]) root.prepend(h('div', { class: 'err-text bld-err', role: 'alert' }, errors[spec.key]));
