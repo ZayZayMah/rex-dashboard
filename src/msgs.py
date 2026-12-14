@@ -31,6 +31,15 @@ def clean_embeds(raw):
     return out
 
 
+async def _index(w, gid, has):
+    """Which servers have edited messages: Rex keeps those servers' copies fresh."""
+    idx = await w.store.get("msgidx") or {}
+    cur = set(idx.get("g", []))
+    (cur.add if has else cur.discard)(gid)
+    if cur != set(idx.get("g", [])):
+        await w.store.put("msgidx", {"g": sorted(cur)})
+
+
 async def doc(w, gid):
     d = await w.store.get("msgs:" + gid) or {}
     return {"custom": d.get("custom") or {}, "over": d.get("over") or {}}
@@ -67,6 +76,7 @@ async def save_premade(w, gid, raw):
             return {"ok": False, "error": "A built-in message can't be empty."}
         d["over"][key] = {"content": content, "embeds": embeds}
     await w.store.put("msgs:" + gid, d)
+    await _index(w, gid, bool(d["over"] or d["custom"]))
     return {"ok": True}
 
 
@@ -88,6 +98,7 @@ async def save_custom(w, gid, raw, new):
         return {"ok": False, "error": "Add some text or an embed."}
     d["custom"][name] = {"group": _s(raw.get("group"), 30).strip(), "content": content, "embeds": embeds}
     await w.store.put("msgs:" + gid, d)
+    await _index(w, gid, True)
     return {"ok": True, "name": name, "var": name + "_msg"}
 
 
@@ -97,4 +108,5 @@ async def remove_custom(w, gid, name):
         return {"ok": False, "error": "Message not found."}
     del d["custom"][name]
     await w.store.put("msgs:" + gid, d)
+    await _index(w, gid, bool(d["over"] or d["custom"]))
     return {"ok": True}

@@ -715,7 +715,7 @@
       const groups = {};
       rows().forEach((r) => { (groups[r.group] = groups[r.group] || []).push(r); });
       const names = Object.keys(groups).sort();
-      list.replaceChildren(...(names.length ? names.map((g) => h('details', { open: true }, h('summary', {}, g + ' (' + groups[g].length + ')'),
+      list.replaceChildren(...(names.length ? names.map((g) => h('details', { open: !!q.value.trim() }, h('summary', {}, g + ' (' + groups[g].length + ')'),
         groups[g].map((r) => h('div', { class: 'tr-item' },
           h('div', { class: 'grow' }, h('b', {}, r.label), ' ', h('span', { class: 'badge' }, r.kind === 'premade' ? (d.over[r.key] ? 'Premade, edited' : 'Premade') : 'Custom'),
             r.kind === 'premade' && r.premade.sensitive ? h('span', { class: 'badge' }, 'Email check to edit') : null,
