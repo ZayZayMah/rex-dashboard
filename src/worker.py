@@ -234,7 +234,7 @@ class Store:
         self.hub_error = ""
 
     def _hot(self, key):
-        return self.hub is not None and key.startswith(HOT_PREFIXES)
+        return self.hub is not None      # every key: Workers KV only allows 1,000 writes a day on the free plan, so KV is now just the place old data is read from
 
     async def hub_call(self, msg, timeout_ms=None):
         stub = self.hub.get(self.hub.idFromName("hub"))
@@ -319,9 +319,14 @@ class Store:
     async def delete(self, key):
         if self._hot(key):
             try:
-                await self.hub_call({"op": "delete", "key": key})
+                await self.hub_call({"op": "put", "key": key, "value": None, "ttl": 30 * 86400})   # a blank note stops the old KV copy from showing again
             except Exception:
                 pass
+            try:
+                await self.kv.delete(key)
+            except Exception:
+                pass                              # KV deletes count as writes; the blank note above already hides the key
+            return
         await self.kv.delete(key)
 
     async def wait_change(self, since, seconds):
