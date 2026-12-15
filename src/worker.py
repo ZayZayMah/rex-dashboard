@@ -651,7 +651,7 @@ class Default(WorkerEntrypoint):
                 ref = f"{type(err).__name__} {str(fr.filename).split('/')[-1]}:{fr.lineno}"
             except Exception:
                 ref = type(err).__name__
-            return json_response({"error": "internal_error", "message": f"Something went wrong. (ref: {ref})"}, 500)
+            return json_response({"error": "internal_error", "message": f"Something went wrong. (ref: {ref}" + (f" · {str(err)[:140]}" if "JsException" in ref else "") + (f" · storage: {self.store.hub_error}" if getattr(self.store, "hub_error", "") else "") + ")"}, 500)
 
     async def route(self, request):
         url = urlparse(request.url)
