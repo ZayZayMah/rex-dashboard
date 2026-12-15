@@ -217,7 +217,7 @@ def _clean_origin(v):
     return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "ogate:", "sess:", "users:", "stats:", "ownertools", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "msgidx", "ogate:", "sess:", "users:", "stats:", "ownertools", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -2315,7 +2315,11 @@ class Default(WorkerEntrypoint):
         pun = await punish.take_undos(self)
         hot = bool(pending) or bool(rbx_events) or bool(adv_grants) or bool(bst) or bool(pun) or any(t - int(ts) < HOT_WINDOW for ts in watch.values())
         xpq = await self.store.get("xpq") or {}
-        msgidx = (await self.store.get("msgidx") or {}).get("g", [])[:500]
+        hit = _CACHE.get("msgidx")
+        if hit is None or time.time() - hit[0] > 30:     # the poll runs every second or so, so do not read storage every time
+            hit = (time.time(), (await self.store.get("msgidx") or {}).get("g", [])[:500])
+            _CACHE["msgidx"] = hit
+        msgidx = hit[1]
         return json_response({"site": self.site_origins()[0], "msgs": msgidx, "pending": pending[:50], "rbx": rbx_events, "adv": adv_grants, "bst": bst, "pun": pun, "watch": recent, "hot": hot, "xp": xpq, "ver": ver, "hub": store.hub is not None and not store.hub_error, "hub_error": store.hub_error})
 
     async def bot_ack(self, body, url=None):
