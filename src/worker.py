@@ -217,7 +217,10 @@ def _clean_origin(v):
     return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "msgidx", "ogate:", "sess:", "users:", "stats:", "ownertools", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "schema", "site", "msgidx", "ogate:", "sess:", "users:", "stats:", "ownertools", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+
+
+_KVMISS = {}   # hot keys that were missing from both the Hub and KV (key -> time), so empty queues are not read from KV on every poll
 
 
 class Store:
@@ -249,8 +252,21 @@ class Store:
                     return out.get("value")
             except Exception as err:
                 self.hub_error = type(err).__name__ + ": " + str(err)[:160]   # fall through to KV
-        raw = await self.kv.get(key)
+        hot = self._hot(key)
+        if hot and time.time() - _KVMISS.get(key, 0) < 120:
+            return None                      # the Hub did not have it a moment ago, and neither did KV: do not read KV again every second
+        try:
+            raw = await self.kv.get(key)
+        except Exception as err:
+            if not hot:
+                raise
+            self.hub_error = "kv read: " + type(err).__name__ + ": " + str(err)[:120]      # KV read limit reached: carry on with what the Hub has
+            return None
         if raw is None:
+            if hot:
+                if len(_KVMISS) > 3000:
+                    _KVMISS.clear()
+                _KVMISS[key] = time.time()
             return None
         try:
             return json.loads(raw)
@@ -258,6 +274,7 @@ class Store:
             return None
 
     async def put(self, key, value, ttl=None):
+        _KVMISS.pop(key, None)
         if self._hot(key):
             try:
                 await self.hub_call({"op": "put", "key": key, "value": value, "ttl": ttl})
