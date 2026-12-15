@@ -205,11 +205,39 @@ window.rexBuilder = (function () {
     roblox_stats: { i: '📈', n: 'Roblox: get stats', d: 'Reads a player\'s stats into {name.key}.', f: [F('to', 'select', 'Who', { o: WHO }), F('name', 'text', 'Variable name')] },
     roblox_action: { i: '🎮', n: 'Roblox: run a game action', d: 'Runs an action from your developer files (see the Developer page).', f: [F('action', 'text', 'Action name'), F('to', 'select', 'Player', { o: WHO }), F('player', 'text', 'Or player name', { vars: 1 }), F('amount', 'text', 'Amount', { vars: 1 }), F('extra', 'text', 'Extra', { vars: 1 }), F('name', 'text', 'Variable name'), F('on_fail', 'select', 'If it fails', { o: [['continue', 'Keep going'], ['stop', 'Stop here']] })] },
   });
+  Object.assign(BLOCKS, {
+    give_coins: { i: '🪙', n: 'Give coins', d: 'Adds coins to their wallet (the Economy module).', f: [F('to', 'select', 'Who', { o: WHO }), F('amount', 'num', 'How many', { min: 1, max: 10000000 })] },
+    take_coins: { i: '💸', n: 'Take coins', d: 'Removes coins (never below zero).', f: [F('to', 'select', 'Who', { o: WHO }), F('amount', 'num', 'How many', { min: 1, max: 10000000 })] },
+    set_coins: { i: '🏦', n: 'Set coins', d: 'Sets their wallet to an exact number.', f: [F('to', 'select', 'Who', { o: WHO }), F('amount', 'num', 'New balance', { min: 0, max: 1000000000 })] },
+    coins_var: { i: '👛', n: 'Get coins', d: 'Puts their coin balance in a variable.', f: [F('name', 'text', 'Variable name'), F('to', 'select', 'Whose', { o: WHO })] },
+    member_count_var: { i: '👥', n: 'Member count', d: 'Puts the number of members in a variable.', f: [F('name', 'text', 'Variable name'), F('bots', 'check', 'Count bots too')] },
+    user_info_var: { i: '🪪', n: 'Get member info', d: 'Reads one fact about someone into a variable.', f: [F('name', 'text', 'Variable name'), F('to', 'select', 'Who', { o: WHO }), F('what', 'select', 'Fact', { o: [['account_days', 'Account age (days)'], ['server_days', 'Days in the server'], ['role_count', 'Number of roles'], ['top_role', 'Highest role'], ['display_name', 'Display name'], ['user_id', 'User ID'], ['is_booster', 'Is a booster'], ['warning_count', 'Number of warnings']] })] },
+    channel_info_var: { i: '📺', n: 'Get channel info', d: 'Reads one fact about a channel into a variable.', f: [F('name', 'text', 'Variable name'), F('channel', 'channel', 'Channel (blank = this one)'), F('what', 'select', 'Fact', { o: [['name', 'Name'], ['mention', 'Mention'], ['id', 'ID'], ['topic', 'Topic'], ['category', 'Category']] })] },
+    role_count_var: { i: '🏷️', n: 'Count a role', d: 'Puts how many people have a role in a variable.', f: [F('name', 'text', 'Variable name'), F('role', 'role', 'Role')] },
+    boosts_var: { i: '🚀', n: 'Server numbers', d: 'Boosts, boost level, members, channels or roles.', f: [F('name', 'text', 'Variable name'), F('what', 'select', 'Number', { o: [['boosts', 'Boosts'], ['boost_level', 'Boost level'], ['members', 'Members'], ['channels', 'Channels'], ['roles', 'Roles']] })] },
+    time_var: { i: '🕒', n: 'Current time', d: 'Puts the hour, day, date and more (UTC) in a variable.', f: [F('name', 'text', 'Variable name'), F('what', 'select', 'Part', { o: [['hour', 'Hour'], ['minute', 'Minute'], ['weekday', 'Weekday'], ['day', 'Day of month'], ['month', 'Month'], ['year', 'Year'], ['date', 'Date'], ['unix', 'Unix time']] })] },
+    remove_all_roles: { i: '🧹', n: 'Remove all roles', d: 'Takes every role Rex is allowed to remove.', f: [F('to', 'select', 'Who', { o: WHO })] },
+    set_voice_limit: { i: '🎚️', n: 'Voice channel limit', d: '0 means no limit.', f: [F('channel', 'channel', 'Voice channel'), F('limit', 'num', 'Limit', { min: 0, max: 99 })] },
+    repeat_text: { i: '🔁', n: 'Repeat text', d: '', f: [F('name', 'text', 'Variable name'), F('value', 'text', 'Text', { vars: 1 }), F('count', 'num', 'Times', { min: 1, max: 20 })] },
+    reverse_text: { i: '↩️', n: 'Reverse text', d: '', f: [F('name', 'text', 'Variable name'), F('value', 'text', 'Text', { vars: 1 })] },
+    length_of: { i: '📏', n: 'Length of text', d: 'Counts the characters.', f: [F('name', 'text', 'Variable name'), F('value', 'text', 'Text', { vars: 1 })] },
+    default_value: { i: '🛟', n: 'Use a fallback', d: 'Uses the second text when the first is empty.', f: [F('name', 'text', 'Variable name'), F('value', 'text', 'Text', { vars: 1 }), F('fallback', 'text', 'Fallback', { vars: 1 })] },
+  });
+  Object.assign(DEF, {
+    give_coins: { to: 'user', amount: 100 }, take_coins: { to: 'user', amount: 100 }, set_coins: { to: 'user', amount: 0 }, coins_var: { name: 'coins', to: 'user' },
+    member_count_var: { name: 'members', bots: false }, user_info_var: { name: 'info', to: 'user', what: 'account_days' }, channel_info_var: { name: 'chan', channel: '', what: 'name' },
+    role_count_var: { name: 'count', role: '' }, boosts_var: { name: 'boosts', what: 'boosts' }, time_var: { name: 'now', what: 'weekday' }, remove_all_roles: { to: 'target' },
+    set_voice_limit: { channel: '', limit: 0 }, repeat_text: { name: 'text', value: '', count: 2 }, reverse_text: { name: 'text', value: '' }, length_of: { name: 'length', value: '' },
+    default_value: { name: 'value', value: '', fallback: '' },
+  });
   Object.assign(DEF, {
     roblox_money: { to: 'user', mode: 'give', amount: 100, stat: '', name: 'rbx' }, roblox_stats: { to: 'user', name: 'rbx' },
     roblox_action: { action: 'ping', to: 'user', player: '', amount: '', extra: '', name: 'rbx', on_fail: 'continue' },
   });
   GROUPS.push(
+    ['Economy', ['give_coins', 'take_coins', 'set_coins', 'coins_var']],
+    ['Read into a variable', ['member_count_var', 'user_info_var', 'channel_info_var', 'role_count_var', 'boosts_var', 'time_var', 'default_value', 'length_of', 'repeat_text', 'reverse_text']],
+    ['More people & channels', ['remove_all_roles', 'set_voice_limit']],
     ['Roblox', ['roblox_money', 'roblox_stats', 'roblox_action']],
     ['More messages', ['webhook_say', 'dm_embed', 'bulk_react', 'clear_reactions', 'unpin', 'typing', 'dm_owner', 'serverlog_post']],
     ['Channels', ['delete_channel', 'create_category', 'clone_channel', 'move_channel', 'set_nsfw', 'hide_channel', 'show_channel', 'close_thread', 'grant_channel_access', 'revoke_channel_access', 'lock_all_channels', 'unlock_all_channels', 'purge_member']],
