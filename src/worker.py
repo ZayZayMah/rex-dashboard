@@ -281,6 +281,7 @@ class Store:
                 return
             except Exception as err:
                 self.hub_error = type(err).__name__ + ": " + str(err)[:160]   # fall back to KV so the change is never lost
+                self.hub_put_error = self.hub_error
         payload = json.dumps(value, separators=(",", ":"))
         for attempt in (0, 1):
             try:
@@ -291,8 +292,9 @@ class Store:
                     await self.kv.put(key, payload)
                 return
             except Exception as err:
-                if attempt:
-                    raise
+                if attempt or "limit exceeded" in str(err):
+                    why = "Hub not connected" if self.hub is None else ("Hub said: " + (getattr(self, "hub_put_error", "") or "no error recorded"))
+                    raise RuntimeError(f"save of '{key[:24]}' went to KV ({why}): {str(err)[:80]}")
                 print("kv put failed, retrying once:", key[:30], type(err).__name__, str(err)[:120])   # KV allows one write per second per key
                 await asyncio.sleep(1.1)
 
@@ -656,7 +658,7 @@ class Default(WorkerEntrypoint):
                 ref = f"{type(err).__name__} {str(fr.filename).split('/')[-1]}:{fr.lineno}"
             except Exception:
                 ref = type(err).__name__
-            return json_response({"error": "internal_error", "message": f"Something went wrong. (ref: {ref}" + (f" · {str(err)[:140]}" if "JsException" in ref else "") + (f" · storage: {self.store.hub_error}" if getattr(self.store, "hub_error", "") else "") + ")"}, 500)
+            return json_response({"error": "internal_error", "message": f"Something went wrong. (ref: {ref}" + (f" · {str(err)[:230]}" if ("JsException" in ref or "KV" in str(err)) else "") + (f" · storage: {self.store.hub_error}" if getattr(self.store, "hub_error", "") else "") + ")"}, 500)
 
     async def route(self, request):
         url = urlparse(request.url)
