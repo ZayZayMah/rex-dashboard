@@ -630,23 +630,105 @@
     return false;
   };
 
+  // Every feature Rex has. key = a switch that really exists in the settings; on = how to tell it is set up when there is no switch; cmd = only used from Discord.
+  const FEATURES = [
+    ['Moderation & security', [
+      { n: 'Anti Raid', d: 'Spots join bursts and acts on them.', sec: 'guardian', tier: 'ultra', key: 'guard_raid' },
+      { n: 'Anti Betray', d: 'Backups every 10 minutes and protection against staff turning on the server.', sec: 'guardian', tier: 'ultra', key: 'guard_betray' },
+      { n: 'Anti-spam', d: 'Removes message floods.', sec: 'protection', tier: 'premium', key: 'anti_spam' },
+      { n: 'Anti-link', d: 'Removes links people should not post.', sec: 'protection', tier: 'premium', key: 'anti_link' },
+      { n: 'Anti-swear', d: 'Removes swearing.', sec: 'protection', tier: 'premium', key: 'anti_swear' },
+      { n: 'Anti-ping', d: 'Stops mass pings.', sec: 'protection', tier: 'premium', key: 'anti_ping_enabled' },
+      { n: 'Discord AutoMod', d: 'Rex sets up Discord\'s own AutoMod rules.', sec: 'protection', tier: 'premium', key: 'automod_native' },
+      { n: 'Anti-alt', d: 'Watches for new alt accounts joining.', sec: 'protection', tier: 'premium', key: 'anti_alt' },
+      { n: 'Stop new bots', d: 'Strips a new bot\'s permissions until a moderator allows it.', sec: 'protection', tier: 'premium', key: 'bot_gate_enabled' },
+      { n: 'Honeypot', d: 'A trap channel that catches bots and spammers.', sec: 'protection', tier: 'premium', on: (d) => !!d.honeypot_channel },
+      { n: 'AI automod', d: 'Catches swear-dodging and redirects buying and selling.', sec: 'aimod', tier: 'ultra', key: 'ai_automod.enabled' },
+      { n: 'Security alerts and logs', d: 'New-account, join-burst, channel and role delete alerts, and edit and delete logs.', sec: 'ultra', tier: 'ultra', on: (d) => !!(d['ultra_options.raid_alerts'] || d['ultra_options.new_account_alerts'] || d['ultra_options.channel_delete_alerts'] || d['ultra_options.message_delete_logs']) },
+      { n: 'Priority', d: 'Raid threshold, new-account age and spam response for Priority servers.', sec: 'priority', tier: 'priority' },
+      { n: 'Audit watch', d: 'Handles bans, kicks and timeouts made without Rex.', sec: 'appeals', tier: 'free', key: 'audit_handling' },
+      { n: 'Punishment IDs', d: 'Every punishment gets an ID you can look up.', cmd: true, tier: 'free' },
+      { n: 'Mod Toolkit', d: '63 moderation tools in Discord.', cmd: true, tier: 'free' },
+    ]],
+    ['Server setup', [
+      { n: 'Quick setup', d: 'Builds a whole server layout from a preset.', sec: 'quicksetup', tier: 'free' },
+      { n: 'Welcome & Leave', d: 'Welcome and goodbye messages, and the boost message.', sec: 'welcome', tier: 'free', on: (d) => !!d.welcome_channel },
+      { n: 'Verification', d: 'A verification gate, with a Roblox one too.', sec: 'verification', tier: 'free', on: (d) => !!d.verification_channel },
+      { n: 'Staff Roles', d: 'Admin, owner, moderator and ticket staff roles.', sec: 'staff', tier: 'premium' },
+      { n: 'Logs & Reports', d: 'Mod log, server log and report channels.', sec: 'logs', tier: 'free', on: (d) => !!(d.modlog || d.serverlog) },
+      { n: 'Auto-publish', d: 'Publishes announcement channels for you.', sec: 'community', tier: 'free', on: (d) => Array.isArray(d.publisher_channels) && d.publisher_channels.length > 0 },
+      { n: 'Reaction roles', d: 'Roles from reactions, set up in Discord.', cmd: true, tier: 'free' },
+    ]],
+    ['Tickets & applications', [
+      { n: 'Tickets', d: 'Ticket panels, types and transcripts.', sec: 'tickets', tier: 'free', on: (d) => !!d.ticket_category },
+      { n: 'Ban Appeals', d: 'Lets banned people appeal.', sec: 'appeals', tier: 'free', key: 'appeals_enabled' },
+      { n: 'Applications', d: 'Mod application forms.', sec: 'modapps', tier: 'free', key: 'mod_applications_enabled' },
+      { n: 'Support tickets', d: 'Support help from Discord.', cmd: true, tier: 'free' },
+    ]],
+    ['Community & fun', [
+      { n: 'Levels & XP', d: 'Message and voice XP, level rewards.', sec: 'levels', tier: 'free', key: 'levels_enabled' },
+      { n: 'Economy', d: 'Coins, daily rewards and work.', sec: 'community', tier: 'free', key: 'economy_enabled' },
+      { n: 'Games', d: '10 games that earn coins.', sec: 'community', tier: 'free', key: 'games_enabled' },
+      { n: 'Counting', d: 'A channel where members count upwards together.', sec: 'community', tier: 'free', on: (d) => !!d.counting_channel },
+      { n: 'Invite tracker', d: 'Who invited whom, with a leaderboard.', sec: 'community', tier: 'free', key: 'invite_tracker' },
+      { n: 'Creator alerts', d: 'Notifies your server when creators post.', sec: 'alerts', tier: 'free', on: (d) => !!d.alerts_channel },
+      { n: 'Giveaways', d: 'Started with /giveaway in Discord.', cmd: true, tier: 'free' },
+      { n: 'Polls & reminders', d: 'Started with commands in Discord.', cmd: true, tier: 'free' },
+      { n: 'Advent calendar', d: 'A daily calendar for December.', cmd: true, tier: 'free' },
+    ]],
+    ['Automation & customization', [
+      { n: 'Custom Commands', d: 'Build your own slash commands with options and variables.', sec: 'commands', tier: 'premium', on: (d) => Array.isArray(d.builder_commands) && d.builder_commands.length > 0 },
+      { n: 'Events', d: 'Triggers and timed automations.', sec: 'events', tier: 'premium', on: (d) => Array.isArray(d.builder_events) && d.builder_events.length > 0 },
+      { n: 'Variables', d: 'Store data and use it anywhere.', sec: 'variables', tier: 'free', page: true },
+      { n: 'Messages', d: 'Edit every message Rex sends.', sec: 'messages', tier: 'free', page: true },
+      { n: 'Bot Branding', d: 'Avatar, name, embed colours and webhooks.', sec: 'branding', tier: 'ultra' },
+    ]],
+    ['Connections & extras', [
+      { n: 'Roblox game link', d: 'In-game rewards for level-ups and linking.', sec: 'roblox', tier: 'ultra', on: (d) => !!(d.roblox_levelup_stat || d.roblox_levelup_amount || d.roblox_verify_amount) },
+      { n: 'Analytics', d: 'Activity reports in a channel.', sec: 'analytics', tier: 'premium', on: (d) => !!d.stats_channel },
+      { n: 'Owner AI', d: 'Answers owners only, when pinged.', cmd: true, tier: 'free' },
+    ]],
+  ];
   function modulesSection() {
-    const mods = secs().filter((x) => MODULE_ON[x.id]);
-    const open = mods.filter((x) => !modLocked(x) && !modOn(x.id)), on = mods.filter((x) => !modLocked(x) && modOn(x.id)), locked = mods.filter(modLocked);
-    const card = (x, isOn) => h('div', { class: 'well', style: 'display:grid;gap:8px' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, x.name), isOn ? h('span', { class: 'badge good' }, 'On') : null),
-      h('div', { class: 'muted small' }, x.description || ''), h('button', { class: isOn ? 'btn ghost sm' : 'btn sm', type: 'button', onclick: () => go(x.id) }, isOn ? 'Open' : 'Set up'));
-    const grid = (arr, on_) => h('div', { class: 'grid-3' }, arr.map((x) => card(x, on_)));
-    const out = [];
-    if (open.length) out.push(h('h3', {}, 'Turned off'), grid(open, false));
-    if (on.length) out.push(h('h3', {}, 'Turned on'), grid(on, true));
-    if (locked.length) {
-      const tiers = [...new Set(locked.map((x) => x.tier))];
-      out.push(h('details', { class: 'well mod-lock' }, h('summary', {}, icon('premium', 16), ' ' + locked.length + ' module' + (locked.length === 1 ? '' : 's') + ' need a plan upgrade'),
-        tiers.map((t) => h('div', { style: 'margin-top:12px' }, h('b', {}, 'Needs ' + TIER_LABEL[t] + ':'), ' ' + locked.filter((x) => x.tier === t).map((x) => x.name).join(', '),
-          h('ul', { class: 'muted small' }, locked.filter((x) => x.tier === t).map((x) => h('li', {}, h('b', {}, x.name), ': ' + (x.description || '')))))),
-        h('a', { class: 'btn sm', href: '/premium', style: 'margin-top:12px' }, 'See plans')));
-    }
-    return h('div', { class: 'stack' }, out.length ? out : [h('p', { class: 'muted' }, 'No modules to show.')]);
+    const state = { q: '', f: 'all' };
+    const all = FEATURES.flatMap(([g, list]) => list.map((x) => Object.assign({ g }, x)));
+    const isOn = (x) => x.key ? !!draft[x.key] : x.on ? !!x.on(draft) : null;
+    const locked = (x) => x.tier !== 'free' && !tierOn(x.tier);
+    const exists = (x) => x.cmd || x.page || secs().some((y) => y.id === x.sec) || (locked(x));
+    const body = h('div', { class: 'stack' });
+    const search = h('input', { class: 'input', type: 'search', placeholder: 'Search ' + all.length + ' modules…', 'aria-label': 'Search modules' });
+    const chips = h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' });
+    const paint = () => {
+      chips.replaceChildren(...[['all', 'All'], ['on', 'On'], ['off', 'Off'], ['locked', 'Needs a plan']].map(([v, t]) =>
+        h('button', { type: 'button', class: 'btn sm ' + (state.f === v ? '' : 'ghost'), onclick: () => { state.f = v; paint(); draw(); } }, t)));
+    };
+    const card = (x) => {
+      const lock = locked(x), on = isOn(x);
+      const head = h('div', { class: 'row' }, h('b', { class: 'grow' }, x.n));
+      if (x.tier !== 'free') head.append(h('span', { class: 'badge' }, TIER_LABEL[x.tier] || x.tier));
+      if (!lock && x.key) head.append(rocker(x.key, false));
+      else if (!lock && on !== null) head.append(h('span', { class: 'badge ' + (on ? 'good' : '') }, on ? 'On' : 'Off'));
+      else if (x.cmd) head.append(h('span', { class: 'badge' }, 'Discord only'));
+      let btn;
+      if (lock) btn = h('a', { class: 'btn ghost sm', href: '/premium' }, 'See plans');
+      else if (x.cmd) btn = h('button', { class: 'btn ghost sm', type: 'button', onclick: () => go('messages') }, 'Edit its messages');
+      else btn = h('button', { class: 'btn sm' + (on ? ' ghost' : ''), type: 'button', onclick: () => go(x.sec) }, on ? 'Open' : 'Set up');
+      return h('div', { class: 'well' + (lock ? ' mod-lock' : ''), style: 'display:grid;gap:8px' + (lock ? ';opacity:.7' : '') }, head, h('div', { class: 'muted small' }, x.d), btn);
+    };
+    const draw = () => {
+      const q = state.q.trim().toLowerCase();
+      const pass = (x) => (!q || (x.n + ' ' + x.d).toLowerCase().includes(q)) &&
+        (state.f === 'all' || (state.f === 'locked' ? locked(x) : state.f === 'on' ? !locked(x) && isOn(x) === true : !locked(x) && isOn(x) === false));
+      const out = [];
+      FEATURES.forEach(([g]) => {
+        const list = all.filter((x) => x.g === g && exists(x) && pass(x));
+        if (list.length) out.push(h('h3', {}, g + ' · ' + list.length), h('div', { class: 'grid-3' }, list.map(card)));
+      });
+      body.replaceChildren(...(out.length ? out : [h('p', { class: 'muted' }, 'Nothing matches.')]));
+    };
+    search.addEventListener('input', () => { state.q = search.value; draw(); });
+    paint(); draw();
+    return h('div', { class: 'stack' }, h('div', { class: 'row', style: 'gap:10px;flex-wrap:wrap' }, h('div', { class: 'grow', style: 'min-width:180px' }, search)), chips, body);
   }
   async function webhooksPanel() {
     const box = h('div', { class: 'well', style: 'margin-top:18px' }, h('div', { class: 'skel', style: 'height:80px' }));
