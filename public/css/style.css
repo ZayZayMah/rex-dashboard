@@ -1331,3 +1331,6 @@ body.focus-mode .srv-bar, body.page-studio .srv-bar { display: none !important; 
 #sec-body .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
 .mod-lock summary { cursor: pointer; font-weight: 600; }
 .bld-split.bld-fork { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+
+/* Studio canvas: the start/end pills sit inside a zero-width world, so the generic .bld-node max-width (100%) squashed them to one letter per line */
+.bld-node.sb-fixed { width: 400px; max-width: none; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; }
