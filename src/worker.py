@@ -28,6 +28,7 @@ import time
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from js import Object
+from js import Request as js_Request
 from js import fetch as js_fetch
 from pyodide.ffi import to_js
 from workers import Response, WorkerEntrypoint
@@ -239,7 +240,10 @@ class Store:
     async def hub_call(self, msg, timeout_ms=None):
         stub = self.hub.get(self.hub.idFromName("hub"))
         init = to_js({"method": "POST", "body": json.dumps(msg, separators=(",", ":"))}, dict_converter=Object.fromEntries)
-        resp = await stub.fetch("https://hub/op", init)
+        try:
+            resp = await stub.fetch(js_Request.new("https://hub/op", init))      # newer Workers runtime: one Request argument
+        except TypeError:
+            resp = await stub.fetch("https://hub/op", init)                       # older runtime: url + options
         out = json.loads(await resp.text())
         self.hub_error = ""
         return out
