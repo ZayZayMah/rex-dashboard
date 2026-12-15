@@ -217,7 +217,7 @@ def _clean_origin(v):
     return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "ogate:", "sess:", "users:", "stats:", "ownertools", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 class Store:
@@ -628,7 +628,13 @@ class Default(WorkerEntrypoint):
                 except Exception:
                     ref = type(err).__name__
                 return json_response({"error": "internal_error", "message": f"Rex hit a snag on his end. Please try sending that again in a moment. (ref: {ref})"}, 500)
-            return json_response({"error": "internal_error", "message": "Something went wrong."}, 500)
+            try:
+                import traceback
+                fr = traceback.extract_tb(err.__traceback__)[-1]
+                ref = f"{type(err).__name__} {str(fr.filename).split('/')[-1]}:{fr.lineno}"
+            except Exception:
+                ref = type(err).__name__
+            return json_response({"error": "internal_error", "message": f"Something went wrong. (ref: {ref})"}, 500)
 
     async def route(self, request):
         url = urlparse(request.url)
@@ -2160,7 +2166,9 @@ class Default(WorkerEntrypoint):
                 tools.append({"id": clean_str(t.get("id"), 40), "cat": clean_str(t.get("cat"), 20), "label": clean_str(t.get("label"), 60),
                               "desc": clean_str(t.get("desc"), 200), "danger": bool(t.get("danger")), "fields": fields})
             cats = [{k: clean_str(c.get(k), 80) for k in ("id", "icon", "label", "desc")} for c in (raw.get("categories") or [])[:12]]
-            await self.store.put("ownertools", {"categories": cats, "tools": tools})
+            new_tools = {"categories": cats, "tools": tools}
+            if await self.store.get("ownertools") != new_tools:
+                await self.store.put("ownertools", new_tools)
             return json_response({"ok": True})
         if tail == ["schema"] and method == "POST":
             try:
