@@ -2167,7 +2167,7 @@ class Default(WorkerEntrypoint):
             return json_response({"ok": True, "n": len(items)})
         if tail == ["msgs"] and method == "GET":
             gid = (parse_qs(urlparse(request.url).query).get("gid") or [""])[0]
-            return json_response(await rmsgs.doc(self, gid) if gid.isdigit() else {"custom": {}, "over": {}})
+            return json_response(await rmsgs.effective(self, gid) if gid.isdigit() else {"custom": {}, "over": {}})
         if tail == ["vars"] and method == "GET":
             gid = (parse_qs(urlparse(request.url).query).get("gid") or [""])[0]
             return json_response(await rvars.bot_get(self, gid) if gid.isdigit() else {"defs": {}, "values": {}})

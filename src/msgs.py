@@ -40,6 +40,48 @@ async def _index(w, gid, has):
         await w.store.put("msgidx", {"g": sorted(cur)})
 
 
+# Parts of a built-in message that carry the Rex name ("Rex Ultra · Channel Deleted", "… · Rex Guardian") are Bot Branding, which belongs to Rex Ultra.
+BRAND = re.compile(r"\bRex\b")
+BRAND_DESC = re.compile(r"\bRex (Ultra|Priority|Guardian|Premium|Recovery)\b")
+
+
+def branded(base):
+    """[(embed index, field)] of a catalogue message that are Rex branding."""
+    out = []
+    for i, e in enumerate((base or {}).get("embeds") or []):
+        for f in ("title", "footer"):
+            if BRAND.search(e.get(f) or ""):
+                out.append((i, f))
+        if BRAND_DESC.search(e.get("description") or ""):
+            out.append((i, "description"))
+    return out
+
+
+def enforce(base, entry, ultra):
+    """Without Rex Ultra the branded parts always come back to the original text."""
+    if ultra or not entry:
+        return entry
+    entry = {**entry, "embeds": [dict(e) for e in entry.get("embeds") or []]}
+    for i, f in branded(base):
+        if i < len(entry["embeds"]):
+            entry["embeds"][i][f] = (base["embeds"][i].get(f) or "")
+    return entry
+
+
+async def tier_of(w, gid):
+    return ((await w.store.get("bot:guilds") or {}).get(gid) or {}).get("t", "free")
+
+
+async def effective(w, gid):
+    """What Rex should use for this server: the saved edits, with branding put back when the server is not Ultra."""
+    d = await doc(w, gid)
+    if await tier_of(w, gid) == "ultra":
+        return d
+    cat = {i.get("key"): i for i in await catalogue(w)}
+    over = {k: enforce(cat.get(k), v, False) for k, v in d["over"].items()}
+    return {"custom": d["custom"], "over": over}
+
+
 async def doc(w, gid):
     d = await w.store.get("msgs:" + gid) or {}
     return {"custom": d.get("custom") or {}, "over": d.get("over") or {}}
@@ -51,7 +93,11 @@ async def catalogue(w):
 
 async def listing(w, gid):
     d = await doc(w, gid)
-    return {"premade": await catalogue(w), "over": d["over"],
+    cat = await catalogue(w)
+    ultra = await tier_of(w, gid) == "ultra"
+    bykey = {i.get("key"): i for i in cat}
+    d["over"] = {k: enforce(bykey.get(k), v, ultra) for k, v in d["over"].items()}
+    return {"premade": cat, "over": d["over"], "brand_locked": (not ultra), "brand": {i["key"]: [list(x) for x in branded(i)] for i in cat if branded(i)},
             "custom": [{"name": n, **v} for n, v in sorted(d["custom"].items())], "max_custom": MAX_CUSTOM}
 
 
@@ -74,7 +120,7 @@ async def save_premade(w, gid, raw):
         content, embeds = _s(raw.get("content"), 2000), clean_embeds(raw.get("embeds"))
         if not content.strip() and not embeds:
             return {"ok": False, "error": "A built-in message can't be empty."}
-        d["over"][key] = {"content": content, "embeds": embeds}
+        d["over"][key] = enforce(base, {"content": content, "embeds": embeds}, await tier_of(w, gid) == "ultra")
     await w.store.put("msgs:" + gid, d)
     await _index(w, gid, bool(d["over"] or d["custom"]))
     return {"ok": True}
