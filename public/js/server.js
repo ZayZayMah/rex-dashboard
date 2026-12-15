@@ -633,7 +633,7 @@
   // Every feature Rex has. key = a switch that really exists in the settings; on = how to tell it is set up when there is no switch; cmd = only used from Discord.
   const FEATURES = [
     ['Moderation & security', [
-      { n: 'Anti Raid', d: 'Spots join bursts and acts on them.', sec: 'guardian', tier: 'ultra', key: 'guard_raid' },
+      { n: 'Anti Raid', d: 'Spots join bursts and acts on them. Includes the raid, new-account and spam preferences for Priority servers.', sec: 'guardian', tier: 'ultra', key: 'guard_raid' },
       { n: 'Anti Betray', d: 'Backups every 10 minutes and protection against staff turning on the server.', sec: 'guardian', tier: 'ultra', key: 'guard_betray' },
       { n: 'Anti-spam', d: 'Removes message floods.', sec: 'protection', tier: 'premium', key: 'anti_spam' },
       { n: 'Anti-link', d: 'Removes links people should not post.', sec: 'protection', tier: 'premium', key: 'anti_link' },
@@ -645,7 +645,6 @@
       { n: 'Honeypot', d: 'A trap channel that catches bots and spammers.', sec: 'protection', tier: 'premium', on: (d) => !!d.honeypot_channel },
       { n: 'AI automod', d: 'Catches swear-dodging and redirects buying and selling.', sec: 'aimod', tier: 'ultra', key: 'ai_automod.enabled' },
       { n: 'Security alerts and logs', d: 'New-account, join-burst, channel and role delete alerts, and edit and delete logs.', sec: 'ultra', tier: 'ultra', on: (d) => !!(d['ultra_options.raid_alerts'] || d['ultra_options.new_account_alerts'] || d['ultra_options.channel_delete_alerts'] || d['ultra_options.message_delete_logs']) },
-      { n: 'Priority', d: 'Raid threshold, new-account age and spam response for Priority servers.', sec: 'priority', tier: 'priority' },
       { n: 'Audit watch', d: 'Handles bans, kicks and timeouts made without Rex.', sec: 'appeals', tier: 'free', key: 'audit_handling' },
       { n: 'Punishment IDs', d: 'Every punishment gets an ID you can look up.', cmd: true, tier: 'free' },
       { n: 'Mod Toolkit', d: '63 moderation tools in Discord.', cmd: true, tier: 'free' },
@@ -964,7 +963,7 @@
 
   /* ---------------------------------------------------------------- shell */
   const SECTION_ICON = { wave: 'wave', scroll: 'scroll', ticket: 'ticket', star: 'star', dice: 'dice', check: 'check', shield: 'shield', badge: 'badge', chart: 'chart', bolt: 'bolt', crown: 'crown', paint: 'paint' };
-  const pseudo = [{ id: 'premium', name: 'Premium', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }, { id: 'modules', name: 'Modules', icon: 'star' }];
+  const pseudo = [{ id: 'premium', name: 'Tiers', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }, { id: 'modules', name: 'Modules', icon: 'star' }];
   const allIds = () => secs().map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
   let current = (location.hash || '').slice(1);
   if (!allIds().includes(current)) current = secs()[0].id;
@@ -996,13 +995,13 @@
       h('a', { class: 'btn', href: '/studio?id=' + encodeURIComponent(gid) + '&kind=' + sec.id }, 'Open the Studio'));
   }
   const GROUPS = [
-    ['Getting started', ['quicksetup', 'modules', 'welcome', 'logs', 'verification']],
-    ['Moderation', ['protection', 'appeals', 'staff']],
-    ['Security', ['guardian', 'aimod', 'ultra']],
+    ['Getting started', ['quicksetup', 'modules', 'welcome', 'verification']],
+    ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'ultra']],
+    ['Logs & reports', ['logs', 'transcripts']],
     ['Support', ['tickets', 'modapps']],
     ['Community', ['levels', 'community', 'alerts', 'roblox']],
-    ['Customise', ['commands', 'events', 'variables', 'messages', 'branding']],
-    ['Plan & data', ['priority', 'analytics', 'premium', 'transcripts', 'owner']],
+    ['Customise', ['commands', 'events', 'messages', 'branding']],
+    ['Plan & data', ['variables', 'analytics', 'premium', 'owner']],
   ];
   let openMenu = null;
   const bar = h('div', { class: 'bar-row' });
@@ -1018,7 +1017,7 @@
   const modLocked = (sec) => sec.tier !== 'free' && !tierOn(sec.tier);
   function entries() {
     const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
-    const pse = { premium: ['Premium', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], modules: ['Modules', 'star'], owner: ['Owner', 'key'] };
+    const pse = { premium: ['Tiers', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], modules: ['Modules', 'star'], owner: ['Owner', 'key'] };
     const placed = new Set();
     const mkEntry = (id) => {
       placed.add(id);

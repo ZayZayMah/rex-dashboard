@@ -1334,3 +1334,7 @@ body.focus-mode .srv-bar, body.page-studio .srv-bar { display: none !important; 
 
 /* Studio canvas: the start/end pills sit inside a zero-width world, so the generic .bld-node max-width (100%) squashed them to one letter per line */
 .bld-node.sb-fixed { width: 400px; max-width: none; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; }
+
+/* Emoji button: always a true circle, everywhere (builder, messages, email) */
+.bld-info.bld-emo, button.bld-emo { box-sizing: border-box; flex: 0 0 24px; width: 24px; min-width: 24px; max-width: 24px; height: 24px; min-height: 24px; max-height: 24px; padding: 0; margin: 0; border-radius: 50%; display: inline-grid; place-items: center; line-height: 1; font: 400 14px/1 system-ui, sans-serif; font-style: normal; overflow: hidden; aspect-ratio: 1 / 1; }
+.bld-infowrap:has(> .bld-emo), .emo-row .bld-infowrap { display: inline-flex; width: auto; flex: none; }
