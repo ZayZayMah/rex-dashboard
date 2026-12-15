@@ -827,7 +827,13 @@
       };
       const drawEmb = () => {
         embBox.replaceChildren(...cur.embeds.map((e, i) => {
-          const f = (k, ph, area) => { const el = h(area ? 'textarea' : 'input', area ? { rows: 3, placeholder: ph, maxlength: 4000, 'aria-label': ph } : { type: 'text', placeholder: ph, maxlength: k === 'footer' ? 2048 : k === 'title' ? 256 : 500, 'aria-label': ph }); el.value = e[k] || ''; el.addEventListener('input', () => { e[k] = el.value; upd(); }); return el; };
+          const f = (k, ph, area) => { const el = h(area ? 'textarea' : 'input', area ? { rows: 3, placeholder: ph, maxlength: 4000, 'aria-label': ph } : { type: 'text', placeholder: ph, maxlength: k === 'footer' ? 2048 : k === 'title' ? 256 : 500, 'aria-label': ph }); el.value = e[k] || ''; el.addEventListener('input', () => { e[k] = el.value; upd(); });
+            const lockedBy = cur.kind === 'premade' && d.brand_locked && (d.brand[cur.key] || []).some((x) => x[0] === i && x[1] === k);
+            if (lockedBy) {      // Rex branding: part of Rex Ultra's Bot Branding, so the box is greyed out and keeps Rex's wording
+              el.disabled = true; el.style.opacity = '.55'; el.style.cursor = 'not-allowed';
+              return h('div', { class: 'stack', style: 'gap:2px' }, el, h('div', { class: 'muted small' }, '🔒 Rex branding · change it with Rex Ultra Bot Branding'));
+            }
+            return el; };
           return h('div', { class: 'well' }, h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Embed ' + (i + 1)), h('button', { class: 'btn ghost sm', type: 'button', onclick: () => { cur.embeds.splice(i, 1); drawEmb(); upd(); } }, 'Remove')),
             f('title', 'Title'), f('description', 'Description', true), f('footer', 'Footer'), f('image', 'Image link (https)'), f('color', 'Colour like 2f8cff'));
         }));
