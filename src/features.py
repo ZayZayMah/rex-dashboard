@@ -1376,9 +1376,16 @@ async def _gmail(w):
     return g if g.get("refresh") else None
 
 
+async def _site_theme(w):
+    try:
+        return (await w.get_site()).get("theme") or "normal"
+    except Exception:
+        return "normal"
+
+
 async def _send_one(w, g, tpl, key, to, name, origin, extra=None):
     v = _vars(w, origin, key, name, extra)
-    doc, text = _mail.render(tpl["design"], v, tpl["subject"])
+    doc, text = _mail.render(_mail.skin(tpl["design"], await _site_theme(w)), v, tpl["subject"])
     subject = _mail.fill_vars(tpl["subject"], v)
     st, _ = await _gmail_send(w, g, build_mime(g["addr"], to, subject, doc, text, v["unsubscribe_url"]))
     return st == 200
@@ -1758,7 +1765,7 @@ async def _inbox_reply(w, g, tid, body, origin):
         except ValueError as ex:
             raise err(400, "bad_design", str(ex))
         v = _vars(w, origin, None, to_p["name"] if to_p["name"] != to_p["addr"] else "there", SAMPLE_BOOST)
-        doc, text = _mail.render(design, v, subject)
+        doc, text = _mail.render(_mail.skin(design, await _site_theme(w)), v, subject)
         raw = build_reply_mime(g["addr"], to_p["addr"], subject, text, doc, mid, refs)
     else:
         text = H("clean_str")(body.get("text"), 8000)
@@ -1970,7 +1977,7 @@ async def owner_email_route(w, request, url, path, method, session):
             raise err(400, "bad_design", str(ex))
         who = session["user"]["name"]
         v = _vars(w, origin, session["user"]["id"], who, {"code": SAMPLE_CODE, **SAMPLE_BOOST})
-        doc, text = _mail.render(design, v, H("clean_str")(body.get("subject"), 150), force_dark=bool(body.get("dark")))
+        doc, text = _mail.render(_mail.skin(design, await _site_theme(w)), v, H("clean_str")(body.get("subject"), 150), force_dark=bool(body.get("dark")))
         tok = secrets.token_urlsafe(18)
         await w.store.put("email:pv:" + tok, {"html": doc}, ttl=600)
         return jr({"url": "/api/owner/email/view/" + tok, "text": text, "checks": _mail.checks(design)})

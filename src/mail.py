@@ -121,6 +121,47 @@ def _box(raw, W, default):
             "w": _num(raw.get("w"), 8, W, default["w"]), "h": _num(raw.get("h"), 4, 3000, default["h"])}
 
 
+# Palettes of the three website themes, as the email builder's start themes use them. 'Follow the website theme' recolours an email
+# from the theme it was built in ("theme") to the theme the website is in right now, so a Rex-blue email turns pumpkin-orange for Halloween.
+SKINS = {
+    "dark": {"bg": "#070b14", "card": "#101827", "head": "#16233d", "title": "#ffffff", "text": "#c7d2ea", "muted": "#7f8db0", "accent": "#2f8cff", "btn": "#2f8cff", "btnText": "#ffffff", "logoBg": "#070b14"},
+    "halloween": {"bg": "#120a1a", "card": "#1c1126", "head": "#2a1238", "title": "#ff8a1f", "text": "#e8d9f5", "muted": "#9a85ad", "accent": "#ff7a00", "btn": "#ff7a00", "btnText": "#1c1126", "logoBg": "#120a1a"},
+    "christmas": {"bg": "#07120d", "card": "#0f2219", "head": "#132b20", "title": "#f5f0e2", "text": "#bac6b8", "muted": "#84978b", "accent": "#d9b45f", "btn": "#d9b45f", "btnText": "#1d1503", "logoBg": "#0a1812"},
+}
+SITE_TO_SKIN = {"normal": "dark", "halloween": "halloween", "christmas": "christmas"}
+
+
+def skin(design, site_theme):
+    """A copy of a cleaned design recoloured for the website's current theme. Only designs with auto=True change; the original is untouched."""
+    if not design.get("auto"):
+        return design
+    src, dst = SKINS.get(design.get("theme"), SKINS["dark"]), SKINS[SITE_TO_SKIN.get(site_theme, "dark")]
+    if src is dst:
+        return design
+    plain = {}
+    for role in ("bg", "card", "head", "text", "muted", "accent", "btn", "logoBg"):
+        plain.setdefault(src[role].lower(), dst[role])
+    plain[src["title"].lower()] = dst["title"]
+    on_button = {src["btnText"].lower(): dst["btnText"], src["btn"].lower(): dst["btn"]}
+
+    def re_col(c, table):
+        return table.get((c or "").lower(), c)
+    out = dict(design)
+    out["bg"], out["page"] = re_col(design["bg"], plain), re_col(design["page"], plain)
+    out["color"], out["link"] = re_col(design["color"], plain), re_col(design["link"], plain)
+    els = []
+    for e in design["els"]:
+        e = dict(e)
+        for k in ("bg", "dbg", "bc", "dcolor"):
+            if e.get(k):
+                e[k] = re_col(e[k], on_button if (e.get("t") == "button" and k == "bg") else plain)
+        if e.get("color"):
+            e["color"] = re_col(e["color"], on_button if e.get("t") == "button" else plain)
+        els.append(e)
+    out["els"] = els
+    return out
+
+
 def clean_design(raw, maxw=700, maxels=MAX_ELS):
     """Validate and normalise a design coming from the browser. Raises ValueError with a friendly message."""
     if not isinstance(raw, dict):
@@ -130,6 +171,7 @@ def clean_design(raw, maxw=700, maxels=MAX_ELS):
            "color": _col(raw.get("color"), "#33415c"), "link": _col(raw.get("link"), "#2f8cff"), "outer": _num(raw.get("outer"), 0, 60, 24),
            "radius": _num(raw.get("radius"), 0, 40, 16), "pre": _txt(raw.get("pre"), 160), "mh": _num(raw.get("mh"), 200, 4000, 600), "dh": _num(raw.get("dh"), 200, 6000, 600),
            "dark": "off" if raw.get("dark") == "off" else "auto",
+           "theme": raw.get("theme") if raw.get("theme") in SKINS else "dark", "auto": bool(raw.get("auto")),
            "els": []}
     els = raw.get("els")
     if not isinstance(els, list):

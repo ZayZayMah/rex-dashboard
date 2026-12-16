@@ -75,7 +75,7 @@
   /** Builds a whole email layout from a theme and some content. */
   function themed(th, c) {
     c = Object.assign({ title: 'Your headline here', sub: 'A short line under it', body: 'Hi {first_name},\n\nWrite your message here. Keep it short and friendly.', box: '**A highlight**\nSomething worth knowing goes here.', btn: 'Open my dashboard', url: '{dashboard_url}', small: SMALL }, c || {});
-    const d = base(); d.bg = th.bg; d.page = th.card; d.color = th.text; d.link = th.accent; d.font = th.body; d.radius = th.radius; d.outer = th.radius > 15 ? 28 : 20;
+    const d = base(); d.theme = ['dark', 'halloween', 'christmas'].includes(th.id) ? th.id : ''; d.auto = th.id === 'dark'; d.bg = th.bg; d.page = th.card; d.color = th.text; d.link = th.accent; d.font = th.body; d.radius = th.radius; d.outer = th.radius > 15 ? 28 : 20;
     const els = [], mid = 300;
     let y;
     if (th.layout === 'center') {
@@ -350,6 +350,9 @@
       F('Default font', sel2(meta.fonts.map((f) => [f.id, f.label]), () => D.font, (v) => edit(() => { D.font = v; }))), F('Default text colour', colorIn(() => D.color, (v) => edit(() => { D.color = v; }, true))),
       F('Link colour', colorIn(() => D.link, (v) => edit(() => { D.link = v; }, true))), F('Width (px)', numIn(() => D.w, (v) => edit(() => { D.w = v; }), 480, 700, 10)),
       F('Corner roundness', numIn(() => D.radius, (v) => edit(() => { D.radius = v; }, true), 0, 40)), F('Space around', numIn(() => D.outer, (v) => edit(() => { D.outer = v; }), 0, 60)),
+      F('Website theme', sel2([['', 'Keep this email as designed'], ['1', 'Follow the website theme (Normal / Halloween / Christmas)']], () => (D.auto ? '1' : ''), (v) => edit(() => { D.auto = v === '1'; if (D.auto && !D.theme) D.theme = 'dark'; }))),
+      D.auto ? F('Designed in', sel2([['dark', 'Rex blue'], ['halloween', 'Halloween'], ['christmas', 'Christmas']], () => D.theme || 'dark', (v) => edit(() => { D.theme = v; }))) : null,
+      D.auto ? h('p', { class: 'eb-help' }, 'When it is sent, the colours switch to match the website theme at that moment. Fonts, pictures and layout stay the same.') : null,
       F('Dark mode', sel2([['auto', 'Automatic (recommended)'], ['off', 'Keep my colours as they are']], () => D.dark || 'auto', (v) => edit(() => { D.dark = v; }))),
       h('p', { class: 'eb-help' }, 'Phones and apps in dark mode change an email\'s colours. Automatic gives Apple Mail and similar apps a good dark version. Use the Light/Dark switch in Preview to see it. Gmail does its own conversion, which no email can fully control.'),
       h('p', { class: 'eb-help' }, 'To add an unsubscribe link, type [Unsubscribe]({unsubscribe_url}) or [Email preferences]({unsubscribe_link}) in any text, or point a button at them.'));
