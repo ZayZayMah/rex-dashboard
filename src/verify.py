@@ -4,6 +4,7 @@ Flow: a save touches a sensitive setting -> the Worker asks for a check -> a 6-d
 address -> they type it -> a 15-minute proof is stored, so one check covers a batch of changes. The address never leaves the Worker.
 If the person has no email on file, or email sending isn't connected, the check is skipped (so nobody is locked out).
 The email wording is editable by the owners (KV 'verifytpl') with variables {code} {expiry} {changes} {name} {server}.
+The look follows the website theme (normal / halloween / christmas) unless the owners pin one in the template.
 """
 import re
 import secrets
@@ -11,12 +12,23 @@ from agent import token_hash, safe_equal, _mask
 
 SENSITIVE_RE = re.compile(r"^(guard_|bot_gate_|priority_raid_|ultra_options\.(raid|auto)|appeals_enabled$|msgs_sensitive$)")
 CODE_TTL, PROOF_TTL = 600, 900
+THEME_CHOICES = ("auto", "normal", "halloween", "christmas")
+VARS = ["code", "expiry", "changes", "name", "server"]
 DEFAULT_TPL = {
     "subject": "{code} is your Rex confirmation code",
     "title": "Confirm this change",
     "intro": "Hi {name}, someone (hopefully you) is changing {changes} on {server}. Enter this code on the website to confirm it's you.",
+    "label": "Your confirmation code",
     "footer": "This code expires in {expiry}. If this wasn't you, ignore this email and don't share the code.",
+    "theme": "auto",
 }
+# Colours match the website themes (the same palettes the saved emails use).
+PALS = {
+    "normal": {"bg": "#050a14", "card": "#0a1222", "head": "#12264a", "line": "#22407a", "title": "#ffffff", "text": "#c7d2ea", "muted": "#8593b3", "accent": "#2f8cff", "on": "#ffffff", "font": "'Poppins','Segoe UI',Arial,sans-serif", "deco": ""},
+    "halloween": {"bg": "#0b0612", "card": "#160d20", "head": "#24102f", "line": "#5a2f1a", "title": "#f6ead8", "text": "#d4c3e0", "muted": "#9a88ad", "accent": "#ff7a00", "on": "#1a0900", "font": "Georgia,'Times New Roman',serif", "deco": "🎃 "},
+    "christmas": {"bg": "#07120d", "card": "#0f2219", "head": "#132b20", "line": "#35604a", "title": "#f5f0e2", "text": "#bac6b8", "muted": "#84978b", "accent": "#d9b45f", "on": "#1d1503", "font": "Georgia,'Times New Roman',serif", "deco": "✦ "},
+}
+SAMPLE = {"code": "482913", "expiry": "10 minutes", "changes": "Anti Raid", "name": "Alex", "server": "My Cool Server"}
 
 
 def sensitive_keys(keys):
@@ -25,7 +37,43 @@ def sensitive_keys(keys):
 
 async def get_tpl(w):
     t = await w.store.get("verifytpl") or {}
-    return {k: (str(t.get(k)) if t.get(k) else v) for k, v in DEFAULT_TPL.items()}
+    out = {k: (str(t.get(k)) if t.get(k) else v) for k, v in DEFAULT_TPL.items()}
+    if out["theme"] not in THEME_CHOICES:
+        out["theme"] = "auto"
+    return out
+
+
+async def pick_theme(w, t):
+    """Pinned theme wins; otherwise whatever theme the website is in right now."""
+    if t.get("theme") in PALS:
+        return t["theme"]
+    try:
+        cur = (await w.get_site()).get("theme")
+    except Exception:
+        cur = None
+    return cur if cur in PALS else "normal"
+
+
+def build_html(t, v, theme, origin=""):
+    """The email body. Table layout and inline styles so Gmail, Apple Mail and Outlook all draw it the same."""
+    p = PALS.get(theme) or PALS["normal"]
+    f = _fill
+    logo = (origin.rstrip("/") + "/img/rex-logo.png") if origin else ""
+    head = ("<img src='" + logo + "' width='44' height='44' alt='Rex' style='display:block;border:0;border-radius:12px;margin:0 auto 12px'>") if logo else ""
+    return (
+        "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
+        "<meta name='color-scheme' content='dark'><meta name='supported-color-schemes' content='dark'></head>"
+        "<body style='margin:0;padding:0;background:" + p["bg"] + "'>"
+        "<table role='presentation' width='100%' cellpadding='0' cellspacing='0' border='0' bgcolor='" + p["bg"] + "' style='background:" + p["bg"] + "'><tr><td align='center' style='padding:28px 12px'>"
+        "<table role='presentation' width='520' cellpadding='0' cellspacing='0' border='0' bgcolor='" + p["card"] + "' style='width:520px;max-width:100%;background:" + p["card"] + ";border:1px solid " + p["line"] + ";border-radius:18px;border-collapse:separate;overflow:hidden;font-family:" + p["font"] + "'>"
+        "<tr><td align='center' bgcolor='" + p["head"] + "' style='background:" + p["head"] + ";padding:26px 24px 20px;border-bottom:3px solid " + p["accent"] + "'>" + head +
+        "<div style='font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:" + p["accent"] + ";font-weight:700'>" + p["deco"] + "Rex security" + "</div>"
+        "<h1 style='margin:8px 0 0;font-size:24px;line-height:1.25;color:" + p["title"] + "'>" + _esc(f(t["title"], v)) + "</h1></td></tr>"
+        "<tr><td style='padding:26px 28px 8px'><p style='margin:0 0 20px;font-size:15px;line-height:1.6;color:" + p["text"] + "'>" + _esc(f(t["intro"], v)) + "</p>"
+        "<div style='font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:" + p["muted"] + ";margin:0 0 8px;text-align:center'>" + _esc(f(t["label"], v)) + "</div>"
+        "<div style='background:" + p["bg"] + ";border:1px solid " + p["accent"] + ";border-radius:14px;padding:16px 10px;text-align:center;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:36px;letter-spacing:10px;font-weight:700;color:" + p["accent"] + ";word-break:break-all'>" + _esc(v["code"]) + "</div></td></tr>"
+        "<tr><td style='padding:18px 28px 26px'><p style='margin:0;font-size:13px;line-height:1.6;color:" + p["muted"] + "'>" + _esc(f(t["footer"], v)) + "</p></td></tr>"
+        "</table></td></tr></table></body></html>")
 
 
 def _fill(s, v):
@@ -50,7 +98,7 @@ async def needs_check(w, session, keys):
     return True
 
 
-async def send(w, session, changes_text, server=""):
+async def send(w, session, changes_text, server="", origin=""):
     import features
     uid = session["user"]["id"]
     rec = await w.get_user(uid) or {}
@@ -62,11 +110,12 @@ async def send(w, session, changes_text, server=""):
     await w.store.put("vcode:" + uid, {"h": token_hash(uid + ":" + code), "tries": 0}, ttl=CODE_TTL)
     t = await get_tpl(w)
     v = {"code": code, "expiry": "10 minutes", "changes": (changes_text or "a protection setting")[:160], "name": session["user"].get("name", "there")[:40], "server": (server or "your server")[:60]}
-    html = ("<div style='font-family:system-ui,Segoe UI,sans-serif;max-width:480px;margin:0 auto;padding:20px;box-sizing:border-box'>"
-            "<h2 style='margin:0 0 10px;font-size:20px'>" + _esc(_fill(t["title"], v)) + "</h2>"
-            "<p style='color:#444;line-height:1.5;margin:0 0 16px'>" + _esc(_fill(t["intro"], v)) + "</p>"
-            "<p style='font-family:ui-monospace,Menlo,Consolas,monospace;font-size:32px;letter-spacing:6px;font-weight:700;margin:0 0 16px;word-break:break-all'>" + code + "</p>"
-            "<p style='color:#666;font-size:13px;line-height:1.5;margin:0'>" + _esc(_fill(t["footer"], v)) + "</p></div>")
+    if not origin:
+        try:
+            origin = w.site_origins()[0] or ""
+        except Exception:
+            origin = ""
+    html = build_html(t, v, await pick_theme(w, t), origin)
     text = _fill(t["title"], v) + "\n" + _fill(t["intro"], v) + "\nCode: " + code + "\n" + _fill(t["footer"], v)
     st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], addr, _fill(t["subject"], v), html, text, "mailto:" + g["addr"]))
     return {"ok": st == 200, "masked": _mask(addr), "reason": None if st == 200 else "send_failed"}

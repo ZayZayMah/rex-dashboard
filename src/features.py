@@ -1209,6 +1209,27 @@ def build_mime(sender, to, subject, html_body, text_body, unsub):
     return _b64(msg.encode())
 
 
+async def _gmail_down(w, g, st, txt):
+    """Gmail said no to the saved login (400/401 'invalid_grant' = expired or revoked; Google test-mode apps expire after 7 days).
+    DM every owner once (then at most once every 12 hours) asking them to reconnect. Never raises."""
+    try:
+        if st not in (400, 401) and "invalid_grant" not in str(txt):
+            return   # a Google outage is not a reason to nag the owners
+        if await w.store.get("email:downnote"):
+            return
+        await w.store.put("email:downnote", {"ts": H("now")()}, ttl=43200)
+        text = ("**Rex email is down.** Gmail refused the saved login, so Rex can't send emails (verification codes, announcements, receipts) until it is connected again.\n"
+                "Fix: open the website, go to Owner tools, then Email, and press Connect Gmail. "
+                "If this keeps coming back every 7 days, the Google app is still in Testing mode: publish it to Production in the Google Cloud console (OAuth consent screen) and it will stop expiring.")
+        for uid in sorted(w.owner_ids()):
+            try:
+                await w.enqueue("_", {"id": secrets.token_hex(6), "ts": H("now")(), "by": uid, "byname": "Rex email monitor", "op": "dm", "args": {"uid": uid, "text": text}, "gid": "_"})
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 async def _access_token(w, g):
     cid, sec = w.cfg("GMAIL_CLIENT_ID"), w.cfg("GMAIL_CLIENT_SECRET")
     cached = g.get("at")
@@ -1217,6 +1238,7 @@ async def _access_token(w, g):
     st, txt = await H("http")("POST", "https://oauth2.googleapis.com/token", {"Content-Type": "application/x-www-form-urlencoded"},
                               urlencode({"client_id": cid, "client_secret": sec, "refresh_token": g["refresh"], "grant_type": "refresh_token"}))
     if st != 200:
+        await _gmail_down(w, g, st, txt)
         raise H("HttpError")(502, "gmail_auth", "Gmail refused the saved login. Connect Gmail again.")
     d = json.loads(txt)
     g["at"] = {"t": d["access_token"], "exp": H("now")() + int(d.get("expires_in", 3000))}
