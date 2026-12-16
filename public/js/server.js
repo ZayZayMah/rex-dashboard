@@ -645,6 +645,7 @@
       { n: 'Honeypot', d: 'A trap channel that catches bots and spammers.', sec: 'protection', tier: 'premium', on: (d) => !!d.honeypot_channel },
       { n: 'AI automod', d: 'Catches swear-dodging and redirects buying and selling.', sec: 'aimod', tier: 'ultra', key: 'ai_automod.enabled' },
       { n: 'Security alerts and logs', d: 'New-account, join-burst, channel and role delete alerts, and edit and delete logs.', sec: 'ultra', tier: 'ultra', on: (d) => !!(d['ultra_options.raid_alerts'] || d['ultra_options.new_account_alerts'] || d['ultra_options.channel_delete_alerts'] || d['ultra_options.message_delete_logs']) },
+      { n: 'Music', d: 'Free music in a voice channel with a control panel. Start it with /music-setup in Discord.', sec: 'music', tier: 'free' },
       { n: 'Audit watch', d: 'Handles bans, kicks and timeouts made without Rex.', sec: 'appeals', tier: 'free', key: 'audit_handling' },
       { n: 'Punishment IDs', d: 'Every punishment gets an ID you can look up.', cmd: true, tier: 'free' },
       { n: 'Mod Toolkit', d: '63 moderation tools in Discord.', cmd: true, tier: 'free' },
@@ -999,7 +1000,7 @@
     ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'ultra']],
     ['Logs & reports', ['logs', 'transcripts']],
     ['Support', ['tickets', 'modapps']],
-    ['Community', ['levels', 'community', 'alerts', 'roblox']],
+    ['Community', ['levels', 'community', 'music', 'alerts', 'roblox']],
     ['Customise', ['commands', 'events', 'messages', 'branding']],
     ['Plan & data', ['variables', 'analytics', 'premium', 'owner']],
   ];
