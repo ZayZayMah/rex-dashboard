@@ -1260,16 +1260,45 @@ class Default(WorkerEntrypoint):
             if r is not None:
                 return r
 
-        if path == "/api/owner/verify-email" and method in ("GET", "PUT"):
+        if path in ("/api/owner/verify-email", "/api/owner/verify-email/preview", "/api/owner/verify-email/test"):
             import verify
             if not self.is_owner(session):
                 raise HttpError(403, "owner_only", "Only the bot owner can do this.")
-            if method == "PUT":
+            origin = self.main_origin(url)
+
+            def _clean_tpl(raw):
+                raw = raw if isinstance(raw, dict) else {}
+                out = {k: clean_str(raw.get(k), 400) for k in verify.DEFAULT_TPL if k != "theme" and raw.get(k)}
+                out["theme"] = raw.get("theme") if raw.get("theme") in verify.THEME_CHOICES else "auto"
+                return out
+            if path.endswith("/preview") or path.endswith("/test"):
+                if method != "POST":
+                    raise HttpError(405, "bad_method", "Use POST.")
                 self.check_mutation(request, url, session)
                 raw = await self.read_json(request, 4096)
                 raw = raw if isinstance(raw, dict) else {}
-                await self.store.put("verifytpl", {k: clean_str(raw.get(k), 400) for k in verify.DEFAULT_TPL if raw.get(k)})
-            return json_response({"template": await verify.get_tpl(self), "variables": ["code", "expiry", "changes", "name", "server"]})
+                t = {k: (v or verify.DEFAULT_TPL[k]) for k, v in _clean_tpl(raw).items()}
+                for k, v in verify.DEFAULT_TPL.items():
+                    t.setdefault(k, v)
+                theme = await verify.pick_theme(self, t)
+                if path.endswith("/preview"):
+                    return json_response({"html": verify.build_html(t, verify.SAMPLE, theme, origin), "theme": theme})
+                import features
+                rec = await self.get_user(session["user"]["id"]) or {}
+                g = await features._gmail(self)
+                if not rec.get("e"):
+                    raise HttpError(400, "no_email", "Your account has no email yet. Log in once with your email verified on Discord.")
+                if not g:
+                    raise HttpError(400, "no_mailer", "Gmail isn't connected, so I can't send a test.")
+                v = dict(verify.SAMPLE, name=session["user"].get("name", "there")[:40])
+                html = verify.build_html(t, v, theme, origin)
+                text = verify._fill(t["title"], v) + "\n" + verify._fill(t["intro"], v) + "\nCode: " + v["code"] + "\n" + verify._fill(t["footer"], v)
+                st, _ = await features._gmail_send(self, g, features.build_mime(g["addr"], rec["e"], "[Test] " + verify._fill(t["subject"], v), html, text, "mailto:" + g["addr"]))
+                return json_response({"ok": st == 200, "theme": theme})
+            if method == "PUT":
+                self.check_mutation(request, url, session)
+                await self.store.put("verifytpl", _clean_tpl(await self.read_json(request, 4096)))
+            return json_response({"template": await verify.get_tpl(self), "variables": verify.VARS, "themes": list(verify.THEME_CHOICES), "defaults": verify.DEFAULT_TPL})
 
         if path in ("/api/verify/send", "/api/verify/check") and method == "POST":
             import verify
@@ -1279,7 +1308,7 @@ class Default(WorkerEntrypoint):
             if rate_limited("vf:" + session["user"]["id"], 8, 600):
                 raise HttpError(429, "slow_down", "Too many tries. Wait a few minutes.")
             if path.endswith("send"):
-                return json_response(await verify.send(self, session, clean_str(raw.get("changes"), 160), clean_str(raw.get("server"), 60)))
+                return json_response(await verify.send(self, session, clean_str(raw.get("changes"), 160), clean_str(raw.get("server"), 60), self.main_origin(url)))
             return json_response(await verify.check(self, session, raw.get("code")))
 
         parts = path.split("/")  # ['', 'api', 'guilds', '<id>', 'settings']
