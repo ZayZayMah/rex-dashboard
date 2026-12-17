@@ -1283,7 +1283,6 @@ class Default(WorkerEntrypoint):
                 theme = await verify.pick_theme(self, t)
                 if path.endswith("/preview"):
                     return json_response({"html": verify.build_html(t, verify.SAMPLE, theme, origin), "theme": theme})
-                import features
                 rec = await self.get_user(session["user"]["id"]) or {}
                 g = await features._gmail(self)
                 if not rec.get("e"):
