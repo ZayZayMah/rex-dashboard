@@ -57,10 +57,39 @@ def branded(base):
     return out
 
 
+BRAND_LINE = re.compile(r"\*\*Rex [A-Z][a-z]+[^*\n]*\*\*|\bRex (Ultra|Priority|Guardian|Premium|Recovery)\b")
+
+
+def branded_lines(base):
+    """Lines of a catalogue message's plain text that carry a Rex product name ("**Rex Guardian** - ...")."""
+    return [ln for ln in ((base or {}).get("content") or "").split("\n") if BRAND_LINE.search(ln)]
+
+
+def _keep_lines(base, text):
+    """Put the branded lines back where they were taken out or reworded (same position when there is one, else at the end)."""
+    want = branded_lines(base)
+    if not want:
+        return text
+    lines = (text or "").split("\n")
+    orig = ((base or {}).get("content") or "").split("\n")
+    for ln in want:
+        if ln in lines:
+            continue
+        at = orig.index(ln)
+        if at < len(lines) and BRAND_LINE.search(lines[at]):
+            lines[at] = ln                      # reworded: restore it
+        elif at < len(lines) and not lines[at].strip():
+            lines[at] = ln
+        else:
+            lines.insert(min(at, len(lines)), ln)
+    return "\n".join(lines)[:2000]
+
+
 def enforce(base, entry, ultra):
     """Without Rex Ultra the branded parts always come back to the original text."""
     if ultra or not entry:
         return entry
+    entry = {**entry, "content": _keep_lines(base, entry.get("content") or "")}
     entry = {**entry, "embeds": [dict(e) for e in entry.get("embeds") or []]}
     for i, f in branded(base):
         if i < len(entry["embeds"]):
@@ -97,7 +126,7 @@ async def listing(w, gid):
     ultra = await tier_of(w, gid) == "ultra"
     bykey = {i.get("key"): i for i in cat}
     d["over"] = {k: enforce(bykey.get(k), v, ultra) for k, v in d["over"].items()}
-    return {"premade": cat, "over": d["over"], "brand_locked": (not ultra), "brand": {i["key"]: [list(x) for x in branded(i)] for i in cat if branded(i)},
+    return {"premade": cat, "over": d["over"], "brand_locked": (not ultra), "brand": {i["key"]: [list(x) for x in branded(i)] for i in cat if branded(i)}, "brand_lines": {i["key"]: branded_lines(i) for i in cat if branded_lines(i)},
             "custom": [{"name": n, **v} for n, v in sorted(d["custom"].items())], "max_custom": MAX_CUSTOM}
 
 

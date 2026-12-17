@@ -816,6 +816,8 @@
       const err = h('div', { class: 'err-text', role: 'alert' });
       const preview = h('div', { class: 'dc-preview' });
       const text = h('textarea', { rows: 5, maxlength: 2000, 'aria-label': 'Message text' }, cur.content);
+      const blines = (cur.kind === 'premade' && d.brand_locked && (d.brand_lines || {})[cur.key]) || [];
+      const bnote = blines.length ? h('p', { class: 'hint' }, '🔒 Rex branding is kept in this message (change it with Rex Ultra Bot Branding): ' + blines.map((x) => x.replace(/\*/g, '').slice(0, 60)).join(' · ')) : null;
       const name = h('input', { type: 'text', maxlength: 16, placeholder: 'rules', value: cur.key, disabled: !cur.isNew, 'aria-label': 'Message name' });
       const group = h('input', { type: 'text', maxlength: 30, placeholder: 'Group (optional)', value: cur.group || '', 'aria-label': 'Group' });
       const embBox = h('div', { class: 'stack' });
@@ -857,7 +859,7 @@
       editor.replaceChildren(h('h3', {}, cur.isNew ? 'New message' : 'Editing ' + cur.label),
         h('div', { class: 'grid-2' }, h('div', { class: 'stack' },
           cur.kind === 'custom' ? h('div', { class: 'grid-2' }, h('label', {}, 'Name (makes {name_msg})', name), h('label', {}, 'Group', group)) : null,
-          h('label', {}, 'Message text'), fmt, text, h('div', { class: 'muted small' }, 'Variables (tap to add):'), chips,
+          h('label', {}, 'Message text'), fmt, text, bnote, h('div', { class: 'muted small' }, 'Variables (tap to add):'), chips,
           h('div', { class: 'row' }, h('b', { class: 'grow' }, 'Embeds'), h('button', { class: 'btn ghost sm', type: 'button', disabled: cur.embeds.length >= 5, onclick: () => { cur.embeds.push({ title: '', description: '', color: '', footer: '', image: '' }); drawEmb(); upd(); } }, '+ Add embed')), embBox,
           cur.kind === 'premade' ? h('p', { class: 'muted small' }, 'Built-in messages cannot be empty.') : null, err, h('div', { class: 'row' }, save, ...extra)),
           h('div', {}, h('b', {}, 'Preview'), preview)));
