@@ -22,6 +22,26 @@ DEFAULT_TPL = {
     "footer": "This code expires in {expiry}. If this wasn't you, ignore this email and don't share the code.",
     "theme": "auto",
 }
+# The second code email: owners confirming an action (from the Discord owner tools / the AI agent). Variables {code} {reason} {expiry} {name}.
+OWNER_TPL = {
+    "subject": "{code} is your Rex owner confirmation code",
+    "title": "Confirm a Rex action",
+    "intro": "Hi {name}, to go ahead with this: {reason}",
+    "label": "Your confirmation code",
+    "footer": "This code lasts {expiry}. If you did not ask for this, ignore this email and do not share the code.",
+    "theme": "auto",
+}
+OWNER_VARS = ["code", "reason", "expiry", "name"]
+OWNER_SAMPLE = {"code": "482913", "reason": "Give Rex Ultra to My Cool Server for 30 days", "expiry": "10 minutes", "name": "Alex"}
+
+
+def kind_of(k):
+    """(store key, defaults, variable names, sample values) for a code-email kind."""
+    if k == "owner":
+        return "ownercodetpl", OWNER_TPL, OWNER_VARS, OWNER_SAMPLE
+    return "verifytpl", DEFAULT_TPL, VARS, SAMPLE
+
+
 # Colours match the website themes (the same palettes the saved emails use).
 PALS = {
     "normal": {"bg": "#050a14", "card": "#0a1222", "head": "#12264a", "line": "#22407a", "title": "#ffffff", "text": "#c7d2ea", "muted": "#8593b3", "accent": "#2f8cff", "on": "#ffffff", "font": "'Poppins','Segoe UI',Arial,sans-serif", "deco": ""},
@@ -35,9 +55,10 @@ def sensitive_keys(keys):
     return [k for k in keys if SENSITIVE_RE.match(str(k))]
 
 
-async def get_tpl(w):
-    t = await w.store.get("verifytpl") or {}
-    out = {k: (str(t.get(k)) if t.get(k) else v) for k, v in DEFAULT_TPL.items()}
+async def get_tpl(w, kind="verify"):
+    key, defaults, _, _ = kind_of(kind)
+    t = await w.store.get(key) or {}
+    out = {k: (str(t.get(k)) if t.get(k) else v) for k, v in defaults.items()}
     if out["theme"] not in THEME_CHOICES:
         out["theme"] = "auto"
     return out
