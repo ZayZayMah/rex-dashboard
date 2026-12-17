@@ -67,7 +67,7 @@ ADMINISTRATOR = 0x8
 MANAGE_GUILD = 0x20
 
 ONLINE_WINDOW = 12 * 60          # bot counts as offline after this many seconds without a heartbeat
-PENDING_MAX_AGE = 24 * 3600      # queued website changes older than this are dropped
+PENDING_MAX_AGE = 3 * 24 * 3600      # queued website changes older than this are dropped
 WATCH_MAX_AGE = 14 * 24 * 3600   # profiles are kept fresh for people who logged in within this window
 TIER_NAMES = ("premium", "priority", "ultra")
 RESULTS_MAX = 40                 # activity-log entries kept per server
@@ -1268,9 +1268,12 @@ class Default(WorkerEntrypoint):
                 raise HttpError(403, "owner_only", "Only the bot owner can do this.")
             origin = self.main_origin(url)
 
+            kind = "owner" if (parse_qs(url.query).get("kind") or [""])[0] == "owner" else "verify"
+            skey, sdef, svars, ssample = verify.kind_of(kind)
+
             def _clean_tpl(raw):
                 raw = raw if isinstance(raw, dict) else {}
-                out = {k: clean_str(raw.get(k), 400) for k in verify.DEFAULT_TPL if k != "theme" and raw.get(k)}
+                out = {k: clean_str(raw.get(k), 400) for k in sdef if k != "theme" and raw.get(k)}
                 out["theme"] = raw.get("theme") if raw.get("theme") in verify.THEME_CHOICES else "auto"
                 return out
             if path.endswith("/preview") or path.endswith("/test"):
@@ -1279,27 +1282,27 @@ class Default(WorkerEntrypoint):
                 self.check_mutation(request, url, session)
                 raw = await self.read_json(request, 4096)
                 raw = raw if isinstance(raw, dict) else {}
-                t = {k: (v or verify.DEFAULT_TPL[k]) for k, v in _clean_tpl(raw).items()}
-                for k, v in verify.DEFAULT_TPL.items():
+                t = {k: (v or sdef[k]) for k, v in _clean_tpl(raw).items()}
+                for k, v in sdef.items():
                     t.setdefault(k, v)
                 theme = await verify.pick_theme(self, t)
                 if path.endswith("/preview"):
-                    return json_response({"html": verify.build_html(t, verify.SAMPLE, theme, origin), "theme": theme})
+                    return json_response({"html": verify.build_html(t, ssample, theme, origin), "theme": theme})
                 rec = await self.get_user(session["user"]["id"]) or {}
                 g = await features._gmail(self)
                 if not rec.get("e"):
                     raise HttpError(400, "no_email", "Your account has no email yet. Log in once with your email verified on Discord.")
                 if not g:
                     raise HttpError(400, "no_mailer", "Gmail isn't connected, so I can't send a test.")
-                v = dict(verify.SAMPLE, name=session["user"].get("name", "there")[:40])
+                v = dict(ssample, name=session["user"].get("name", "there")[:40])
                 html = verify.build_html(t, v, theme, origin)
                 text = verify._fill(t["title"], v) + "\n" + verify._fill(t["intro"], v) + "\nCode: " + v["code"] + "\n" + verify._fill(t["footer"], v)
                 st, _ = await features._gmail_send(self, g, features.build_mime(g["addr"], rec["e"], "[Test] " + verify._fill(t["subject"], v), html, text, "mailto:" + g["addr"]))
                 return json_response({"ok": st == 200, "theme": theme})
             if method == "PUT":
                 self.check_mutation(request, url, session)
-                await self.store.put("verifytpl", _clean_tpl(await self.read_json(request, 4096)))
-            return json_response({"template": await verify.get_tpl(self), "variables": verify.VARS, "themes": list(verify.THEME_CHOICES), "defaults": verify.DEFAULT_TPL})
+                await self.store.put(skey, _clean_tpl(await self.read_json(request, 4096)))
+            return json_response({"template": await verify.get_tpl(self, kind), "variables": svars, "themes": list(verify.THEME_CHOICES), "defaults": sdef})
 
         if path in ("/api/verify/send", "/api/verify/check") and method == "POST":
             import verify

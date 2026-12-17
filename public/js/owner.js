@@ -98,11 +98,12 @@
   }
 
   /* ---- verification email: wording, variables, theme, live preview, test send */
-  function verifyEmailCard() {
+  function verifyEmailCard(kind, heading, blurb) {
+    const Q = kind === 'owner' ? '?kind=owner' : '';
     const box = h('div', { class: 'frame' }, h('p', { class: 'muted' }, 'Loading the verification email...'));
     (async () => {
       let r;
-      try { r = await api('/api/owner/verify-email'); } catch (e) { box.replaceChildren(h('p', { class: 'hint bad' }, e.message)); return; }
+      try { r = await api('/api/owner/verify-email' + Q); } catch (e) { box.replaceChildren(h('p', { class: 'hint bad' }, e.message)); return; }
       const t = Object.assign({}, r.template), vars = r.variables || [];
       const FIELDS = [['subject', 'Subject', 'text'], ['title', 'Heading', 'text'], ['intro', 'Message', 'area'], ['label', 'Label above the code', 'text'], ['footer', 'Small print', 'area']];
       const inputs = {}, msg = h('div', { class: 'muted small' }), frame = h('iframe', { class: 've-frame', title: 'Preview', sandbox: '', style: 'width:100%;height:440px;border:1px solid var(--edge);border-radius:12px;background:#000' });
@@ -110,7 +111,7 @@
       theme.value = t.theme || 'auto';
       let last = null;
       const body = () => { const b = { theme: theme.value }; FIELDS.forEach(([k]) => { b[k] = inputs[k].value; }); return b; };
-      const preview = () => { clearTimeout(last); last = setTimeout(async () => { try { const p = await api('/api/owner/verify-email/preview', { method: 'POST', body: body() }); frame.srcdoc = p.html; msg.textContent = 'Preview theme: ' + p.theme + (theme.value === 'auto' ? ' (the current website theme)' : ''); } catch (e) { msg.textContent = e.message; } }, 350); };
+      const preview = () => { clearTimeout(last); last = setTimeout(async () => { try { const p = await api('/api/owner/verify-email/preview' + Q, { method: 'POST', body: body() }); frame.srcdoc = p.html; msg.textContent = 'Preview theme: ' + p.theme + (theme.value === 'auto' ? ' (the current website theme)' : ''); } catch (e) { msg.textContent = e.message; } }, 350); };
       const rows = FIELDS.map(([k, l, kind]) => {
         const el = kind === 'area' ? h('textarea', { rows: 3 }) : h('input', { type: 'text' });
         el.value = t[k] || ''; el.maxLength = 400; el.addEventListener('input', preview); inputs[k] = el;
@@ -118,10 +119,10 @@
       });
       theme.addEventListener('change', preview);
       const chips = h('div', { class: 'chips' }, vars.map((v) => h('button', { type: 'button', class: 'chip', title: 'Put {' + v + '} in the last box you clicked', onclick: () => { const el = document.activeElement && Object.values(inputs).includes(document.activeElement) ? document.activeElement : inputs.intro; const a = el.selectionStart || el.value.length; el.value = el.value.slice(0, a) + '{' + v + '}' + el.value.slice(el.selectionEnd || a); el.dispatchEvent(new Event('input')); } }, '{' + v + '}')));
-      const save = h('button', { class: 'btn', type: 'button', onclick: async () => { try { await api('/api/owner/verify-email', { method: 'PUT', body: body() }); msg.textContent = 'Saved.'; } catch (e) { msg.textContent = e.message; } } }, 'Save');
-      const test = h('button', { class: 'btn ghost', type: 'button', onclick: async () => { msg.textContent = 'Sending a test to your email...'; try { const x = await api('/api/owner/verify-email/test', { method: 'POST', body: body() }); msg.textContent = x.ok ? 'Test sent to your own email.' : 'Gmail would not send it. Reconnect Gmail.'; } catch (e) { msg.textContent = e.message; } } }, 'Send me a test');
+      const save = h('button', { class: 'btn', type: 'button', onclick: async () => { try { await api('/api/owner/verify-email' + Q, { method: 'PUT', body: body() }); msg.textContent = 'Saved.'; } catch (e) { msg.textContent = e.message; } } }, 'Save');
+      const test = h('button', { class: 'btn ghost', type: 'button', onclick: async () => { msg.textContent = 'Sending a test to your email...'; try { const x = await api('/api/owner/verify-email/test' + Q, { method: 'POST', body: body() }); msg.textContent = x.ok ? 'Test sent to your own email.' : 'Gmail would not send it. Reconnect Gmail.'; } catch (e) { msg.textContent = e.message; } } }, 'Send me a test');
       const reset = h('button', { class: 'btn ghost', type: 'button', onclick: () => { FIELDS.forEach(([k]) => { inputs[k].value = r.defaults[k]; }); theme.value = 'auto'; preview(); } }, 'Reset to default');
-      box.replaceChildren(h('h3', {}, 'Verification email'), h('p', { class: 'muted small' }, 'The code email people get when they change a protected setting. Tap a variable to add it. Nothing is saved until you press Save.'),
+      box.replaceChildren(h('h3', {}, heading), h('p', { class: 'muted small' }, blurb + ' Tap a variable to add it. Nothing is saved until you press Save.'),
         h('div', { class: 'stack' }, field('Look', theme), ...rows, chips, frame, h('div', { class: 'row-3' }, save, test, reset), msg));
       preview();
     })();
@@ -178,7 +179,8 @@
         h('div', { class: 'row-3' }, field('Tier', tier), field('Length', dur), field('Uses', lim)),
         h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn', type: 'button', onclick: makeCode }, 'Generate')), out1),
       statusCard(),
-      verifyEmailCard(),
+      verifyEmailCard('verify', 'Verification email', 'The code email people get when they change a protected setting.'),
+      verifyEmailCard('owner', 'Owner confirmation email', 'The code email you get when Rex asks you to confirm an owner action (variables: code, reason, expiry, name).'),
       h('div', { class: 'well' }, h('h3', {}, 'Bot tools'), h('p', { class: 'muted small' }, 'Exactly the same tools as /ownertools in Discord.'), holder));
   }
 

@@ -86,12 +86,16 @@ async def confirm_send(w, raw):
     code = "%06d" % (secrets.randbelow(1000000))
     await w.store.put("ocode:" + aid, {"h": token_hash(aid + ":" + code), "o": uid, "tries": 0}, ttl=600)
     what = _clip(raw.get("summary"), 160).replace("<", "").replace(">", "")
-    html = ("<div style='font-family:system-ui,Segoe UI,sans-serif;max-width:460px;margin:auto;padding:24px'>"
-            "<h2 style='margin:0 0 8px'>Confirm a Rex action</h2><p style='color:#444'>" + what + "</p>"
-            "<p style='font-size:34px;letter-spacing:8px;font-weight:700;margin:18px 0'>" + code + "</p>"
-            "<p style='color:#666;font-size:13px'>This code lasts 10 minutes. If you did not ask for this, ignore this email and do not share the code.</p></div>")
-    text = "Confirm a Rex action: " + what + "\nCode: " + code + "\nLasts 10 minutes. Ignore this email if it wasn't you."
-    st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], addr, "Your Rex confirmation code", html, text, "mailto:" + g["addr"]))
+    import verify
+    t = await verify.get_tpl(w, "owner")                  # owners edit this email in Owner tools -> Tools
+    v = {"code": code, "reason": what or "a Rex action", "expiry": "10 minutes", "name": (rec.get("n") or "there")[:40]}
+    try:
+        origin = w.site_origins()[0] or ""
+    except Exception:
+        origin = ""
+    html = verify.build_html(t, v, await verify.pick_theme(w, t), origin)
+    text = verify._fill(t["title"], v) + "\n" + verify._fill(t["intro"], v) + "\nCode: " + code + "\n" + verify._fill(t["footer"], v)
+    st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], addr, verify._fill(t["subject"], v), html, text, "mailto:" + g["addr"]))
     return {"ok": st == 200, "masked": _mask(addr), "reason": None if st == 200 else "send_failed"}
 
 
