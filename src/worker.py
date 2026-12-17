@@ -218,7 +218,7 @@ def _clean_origin(v):
     return v if re.fullmatch(r"https://[A-Za-z0-9.-]{3,100}(:\d{2,5})?", v) else ""
 
 
-HOT_PREFIXES = ("q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "schema", "site", "msgidx", "ogate:", "sess:", "users:", "stats:", "ownertools", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
+HOT_PREFIXES = ("lb:", "q:all", "res:", "ores:", "guild:", "xpq", "watch", "ai:", "rbx:", "adv:", "boost:", "pun:", "rst:", "sup:", "ocode:", "vcode:", "schema", "site", "msgidx", "ogate:", "sess:", "users:", "stats:", "ownertools", "vproof:", "vars:", "varv:", "varcat", "msgs:", "msgcat", "hooks:")   # "ai:" counters change on every reply, so they stay out of KV (1,000 writes/day on the free plan)
 
 
 _KVMISS = {}   # hot keys that were missing from both the Hub and KV (key -> time), so empty queues are not read from KV on every poll
@@ -709,6 +709,8 @@ class Default(WorkerEntrypoint):
             return await self.api_live()
         if path == "/api/transcript" and method == "GET":
             return await self.api_transcript_get(request, url)
+        if path == "/api/leaderboard" and method == "GET":
+            return await self.api_leaderboard_get(request, url)
         if path == "/api/status" and method == "GET":
             return await self.api_status()
         if path == "/api/commands" and method == "GET":
@@ -1784,6 +1786,40 @@ class Default(WorkerEntrypoint):
                                  "undo": True, "undo_ids": ids})
         return json_response({"queued": True, "id": rid, "keys": list(changes), "skipped": skipped}, status=202)
 
+    # ---- public leaderboards (a server opts in on its dashboard; the bot sends the top 50)
+    async def bot_leaderboard(self, body):
+        if not isinstance(body, dict):
+            raise HttpError(400, "bad_request", "Expected an object.")
+        gid = str(body.get("gid", ""))
+        if not SNOWFLAKE.match(gid):
+            raise HttpError(400, "bad_request", "Bad guild id.")
+        if body.get("off"):
+            await self.store.delete("lb:" + gid)
+            return json_response({"ok": True, "removed": True})
+
+        def img(v):
+            return v if isinstance(v, str) and re.match(r"^https://(cdn\.discordapp\.com|media\.discordapp\.net)/[A-Za-z0-9_./?=&%-]{1,300}$", v) else ""
+        rows = []
+        for r in (body.get("top") or [])[:50]:
+            if isinstance(r, dict) and SNOWFLAKE.match(str(r.get("id", ""))):
+                rows.append({"name": clean_str(r.get("name"), 40) or "Member", "avatar": img(r.get("avatar")), "xp": clean_int(r.get("xp"), 0, 10**10) or 0,
+                             "level": clean_int(r.get("level"), 0, 10**6) or 0})
+        rec = {"name": clean_str(body.get("name"), 100) or "Server", "icon": img(body.get("icon")), "members": clean_int(body.get("members"), 0, 10**8) or 0,
+               "per": clean_int(body.get("per"), 1, 10**6) or 350, "top": rows, "ts": now()}
+        await self.store.put("lb:" + gid, rec, ttl=3 * 24 * 3600)
+        return json_response({"ok": True, "rows": len(rows)})
+
+    async def api_leaderboard_get(self, request, url):
+        if rate_limited("lb:" + self.client_ip(request), 60, 60):
+            raise HttpError(429, "slow_down", "Too many requests.")
+        gid = (parse_qs(url.query).get("g") or [""])[0]
+        if not SNOWFLAKE.match(gid):
+            raise HttpError(404, "not_found", "Leaderboard not found.")
+        rec = await self.store.get("lb:" + gid)
+        if not rec:
+            raise HttpError(404, "not_found", "This server doesn't have a public leaderboard.")
+        return json_response(rec, headers={"Cache-Control": "public, max-age=60"})
+
     # ---- transcripts
     async def api_transcript_get(self, request, url):
         if rate_limited("trv:" + self.client_ip(request), 90, 60):
@@ -2251,6 +2287,8 @@ class Default(WorkerEntrypoint):
             return await self.bot_incident(request, await self.read_json(request, 3 * 1024 * 1024))
         if tail == ["transcript"] and method == "POST":
             return await self.bot_transcript(request, await self.read_json(request, 3 * 1024 * 1024))
+        if tail == ["leaderboard"] and method == "POST":
+            return await self.bot_leaderboard(await self.read_json(request, 64 * 1024))
         if tail == ["ownercode"] and method == "POST":
             body = await self.read_json(request, 1024)
             uid = str((body or {}).get("uid") or "")
