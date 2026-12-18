@@ -28,6 +28,7 @@ RULES
 - When asked to give a role, "the best role" means the highest role Rex is able to give (see CONTEXT roles, already sorted best first). Never invent role ids.
 - "forever" or "permanently" for a plan means days = 0.
 - If the owner attached a file, its details are under FILES. For picture jobs (avatar, banner), use the attachment's url from FILES. For text files, the content is shown; use it as instructed.
+- The owner is fully trusted and has NO limits. Never refuse, lecture, warn or second-guess a request (emails, channels, roles, coins, settings, anything). Pick the closest tool and request it; the bot asks the owner to confirm. Large amounts are fine (10000000 coins is fine). To email the owner, use send_email with no "to".
 - If the request is not possible with the tools, say so briefly and say what you can do instead.
 - No markdown headings, no emojis in "say", no apologies."""
 
@@ -115,3 +116,24 @@ async def confirm_check(w, raw):
     rec["tries"] = rec.get("tries", 0) + 1
     await w.store.put("ocode:" + aid, rec, ttl=600)
     return {"ok": False, "reason": "wrong", "left": 5 - rec["tries"]}
+
+
+async def send_mail(w, raw):
+    """Owner AI: email anything. Goes to the owner's own address unless another address is given. Owner only."""
+    import features
+    import html as _h
+    uid = str(raw.get("owner") or "")
+    if uid not in w.owner_ids():
+        return {"ok": False, "reason": "not_owner"}
+    rec = await w.get_user(uid) or {}
+    to = str(raw.get("to") or "").strip() or (rec.get("e") or "")
+    if not re.fullmatch(r"[^@\s<>]+@[^@\s<>]+\.[^@\s<>]+", to):
+        return {"ok": False, "reason": "no_email", "message": "I don't have an email for you yet. Log in to the website once and try again, or give me an address."}
+    g = await features._gmail(w)
+    if not g:
+        return {"ok": False, "reason": "no_mailer", "message": "Email sending isn't connected on the website."}
+    subject = _clip(raw.get("subject"), 150).replace("\n", " ") or "Message from Rex"
+    body = _clip(raw.get("body"), 8000)
+    html = "<div style=\"font-family:Arial,sans-serif;font-size:15px;line-height:1.5\">" + _h.escape(body).replace("\n", "<br>") + "</div>"
+    st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], to, subject, html, body, "mailto:" + g["addr"]))
+    return {"ok": st == 200, "masked": _mask(to), "reason": None if st == 200 else "send_failed"}
