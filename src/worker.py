@@ -2205,6 +2205,8 @@ class Default(WorkerEntrypoint):
                     return json_response(await agent.plan(self, raw))
                 if tail == ["agent", "code"]:
                     return json_response(await agent.confirm_send(self, raw))
+                if tail == ["agent", "mail"]:
+                    return json_response(await agent.send_mail(self, raw))
                 if tail == ["agent", "check"]:
                     return json_response(await agent.confirm_check(self, raw))
             except Exception as err:
