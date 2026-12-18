@@ -2197,6 +2197,13 @@ class Default(WorkerEntrypoint):
         if tail == ["aiusage"] and method == "GET":
             import ai
             return json_response(await ai.usage(self))
+        if tail == ["docmail"] and method == "POST":
+            import docmail
+            raw = await self.read_json(request, 128 * 1024)
+            try:
+                return json_response(await docmail.send(self, raw))
+            except Exception:
+                return json_response({"ok": False, "message": "The email couldn't be sent."})
         if tail[:1] == ["agent"] and method == "POST" and len(tail) <= 3:
             import agent
             raw = await self.read_json(request, 64 * 1024)
