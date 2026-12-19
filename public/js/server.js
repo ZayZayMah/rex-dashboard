@@ -590,6 +590,50 @@
     else box.append(h('p', { class: 'muted' }, 'Redeeming a code needs Administrator in this server.'));
     return box;
   }
+  async function invitesSection() {
+    const box = h('div', { class: 'stack' }, h('div', { class: 'skel', style: 'height:140px' }));
+    if (!draft.invite_tracker) {
+      box.replaceChildren(h('div', { class: 'well' }, h('b', {}, 'The invite tracker is off'), h('p', { class: 'muted' }, 'Turn on "Invite tracker" in the Community tab. Rex needs the Manage Server permission to read invites.'),
+        h('button', { class: 'btn', type: 'button', onclick: () => show('community') }, 'Go to Community')));
+      return box;
+    }
+    let data = null;
+    try { data = (await api('/api/guilds/' + encodeURIComponent(gid) + '/invites')).data; } catch (e) { box.replaceChildren(h('p', { class: 'muted' }, e.message)); return box; }
+    if (!data) { box.replaceChildren(h('div', { class: 'well center' }, h('p', { class: 'muted', style: 'margin:0' }, 'Rex has not sent invite data yet. It appears within a couple of minutes of turning the tracker on, then updates as people join.'))); return box; }
+    const t = data.totals || {};
+    const stat = (n, l) => h('div', { class: 'stat' }, h('b', {}, fmtNum(n || 0)), h('span', {}, l));
+    const send = async (action, user, amount) => {
+      try { await api('/api/guilds/' + encodeURIComponent(gid) + '/invite-edit', { method: 'POST', body: { action, user, amount } }); toast('Sent to Rex. The table updates in a minute.', 'good'); }
+      catch (e) { toast(e.message, 'bad'); }
+    };
+    const edit = (r) => async () => {
+      const amt = window.prompt('Add how many invites for ' + r.name + '? Use a minus number to remove. Type "reset" to clear the bonus.', '1');
+      if (amt === null) return;
+      if (String(amt).trim().toLowerCase() === 'reset') return send('reset', r.id);
+      const n = parseInt(amt, 10);
+      if (!n) return;
+      send(n > 0 ? 'add' : 'remove', r.id, Math.abs(n));
+    };
+    const max = Math.max(1, ...(data.codes || []).map((c) => c.uses));
+    box.replaceChildren(
+      h('div', { class: 'stat-row' }, stat(t.joins, 'Joins tracked'), stat(t.here, 'Still here'), stat(t.left, 'Left'), stat(t.fake, 'Fake (bots / new accounts)')),
+      h('div', { class: 'well' }, h('h3', {}, 'Top inviters'), (data.top || []).length ? h('table', { class: 'tbl' },
+        h('thead', {}, h('tr', {}, ['#', 'Member', 'Regular', 'Left', 'Fake', 'Total', ''].map((x) => h('th', {}, x)))),
+        h('tbody', {}, data.top.map((r, i) => h('tr', {}, h('td', {}, String(i + 1)), h('td', {}, r.name), h('td', {}, fmtNum(r.regular)), h('td', {}, fmtNum(r.left)), h('td', {}, fmtNum(r.fake)), h('td', {}, h('b', {}, fmtNum(r.total))),
+          h('td', {}, canAdmin ? h('button', { class: 'btn ghost sm', type: 'button', onclick: edit(r) }, 'Edit') : null))))) : h('p', { class: 'muted' }, 'Nobody has invited anyone yet.'),
+        h('p', { class: 'muted small' }, 'Edit adds or removes bonus invites. To mark a join as fake or real, use the Recent joins table.')),
+      (data.codes || []).length ? h('div', { class: 'well' }, h('h3', {}, 'Invite links'), data.codes.map((c) => h('div', { style: 'margin-bottom:12px' },
+        h('div', { style: 'display:flex;justify-content:space-between;gap:10px' }, h('span', {}, 'discord.gg/' + c.code, h('span', { class: 'muted' }, '  ' + (c.by || ''))), h('b', {}, fmtNum(c.uses) + ' uses')),
+        h('div', { style: 'height:8px;border-radius:6px;background:rgba(var(--glow),.15);overflow:hidden' }, h('i', { style: 'display:block;height:100%;background:rgb(var(--glow));width:' + Math.round(c.uses / max * 100) + '%' })))) ) : null,
+      h('div', { class: 'well' }, h('h3', {}, 'Recent joins'), (data.recent || []).length ? h('table', { class: 'tbl' },
+        h('thead', {}, h('tr', {}, ['Member', 'Invited by', 'Link', 'When', ''].map((x) => h('th', {}, x)))),
+        h('tbody', {}, data.recent.map((r) => h('tr', {}, h('td', {}, r.name), h('td', {}, r.by || 'Unknown'), h('td', {}, r.code || '-'), h('td', {}, timeAgo(r.ts)),
+          h('td', {}, r.fake ? h('span', { class: 'badge' }, 'fake' + (r.why ? ': ' + r.why : '')) : r.guess ? h('span', { class: 'badge' }, 'guess') : null,
+            canAdmin ? h('button', { class: 'btn ghost sm', type: 'button', onclick: () => send(r.fake ? 'real' : 'fake', r.id) }, r.fake ? 'Mark real' : 'Mark fake') : null)))))
+        : h('p', { class: 'muted' }, 'No joins yet.')),
+      h('p', { class: 'muted small' }, 'Last updated ' + timeAgo(data.ts) + '.'));
+    return box;
+  }
   async function transcriptsSection() {
     const box = h('div', {}, h('div', { class: 'skel', style: 'height:120px' }));
     if (!tierOn('premium')) {
@@ -966,7 +1010,7 @@
 
   /* ---------------------------------------------------------------- shell */
   const SECTION_ICON = { wave: 'wave', scroll: 'scroll', ticket: 'ticket', star: 'star', dice: 'dice', check: 'check', shield: 'shield', badge: 'badge', chart: 'chart', bolt: 'bolt', crown: 'crown', paint: 'paint' };
-  const pseudo = [{ id: 'premium', name: 'Tiers', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }, { id: 'modules', name: 'Modules', icon: 'star' }];
+  const pseudo = [{ id: 'premium', name: 'Tiers', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }, { id: 'modules', name: 'Modules', icon: 'star' }, { id: 'invites', name: 'Invites', icon: 'users' }];
   const allIds = () => secs().map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
   let current = (location.hash || '').slice(1);
   if (!allIds().includes(current)) current = secs()[0].id;
@@ -1002,7 +1046,7 @@
     ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'ultra']],
     ['Logs & reports', ['logs', 'transcripts']],
     ['Support', ['tickets', 'modapps']],
-    ['Community', ['levels', 'community', 'music', 'alerts', 'roblox']],
+    ['Community', ['levels', 'community', 'invites', 'music', 'alerts', 'roblox']],
     ['Customise', ['commands', 'events', 'messages', 'branding']],
     ['Plan & data', ['variables', 'analytics', 'premium', 'owner']],
   ];
@@ -1020,7 +1064,7 @@
   const modLocked = (sec) => sec.tier !== 'free' && !tierOn(sec.tier);
   function entries() {
     const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
-    const pse = { premium: ['Tiers', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], modules: ['Modules', 'star'], owner: ['Owner', 'key'] };
+    const pse = { premium: ['Tiers', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], modules: ['Modules', 'star'], invites: ['Invites', 'users'], owner: ['Owner', 'key'] };
     const placed = new Set();
     const mkEntry = (id) => {
       placed.add(id);
@@ -1096,6 +1140,7 @@
     else if (id === 'variables') body.append(await variablesSection());
     else if (id === 'messages') body.append(await messagesSection());
     else if (id === 'modules') body.append(modulesSection());
+    else if (id === 'invites') body.append(await invitesSection());
     else if (id === 'owner' && ownerMode) body.append(ownerSection());
     refreshBar();
   }
