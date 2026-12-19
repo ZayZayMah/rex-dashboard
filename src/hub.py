@@ -119,7 +119,8 @@ class Hub(DurableObject):
             return _j({"ok": True, "ver": ver})
         if op == "putnx":
             # put only if the key is free. The Durable Object runs one request at a time, so two claims can never both win.
-            if self._get(key) is not None:
+            cur = self._get(key)
+            if cur is not None and cur.get("v") is not None:       # a deleted key is stored as a blank note; that counts as free
                 return _j({"ok": True, "created": False})
             self._put(key, msg.get("value"), msg.get("ttl"))
             return _j({"ok": True, "created": True})
