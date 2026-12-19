@@ -29,7 +29,7 @@ window.rexBuilder = (function () {
     ['voice_leave', 'Someone leaves a voice channel'], ['voice_switch', 'Someone switches voice channel'], ['channel_created', 'A channel is created'], ['channel_deleted', 'A channel is deleted'], ['role_created', 'A role is created'], ['role_deleted', 'A role is deleted'],
     ['thread_created', 'A thread is created'], ['invite_created', 'An invite is created'], ['server_renamed', 'The server is renamed'], ['event_created', 'A server event is created'],
     ['application_submitted', 'An application is submitted'], ['application_accepted', 'An application is accepted'], ['application_denied', 'An application is denied'], ['appeal_accepted', 'A ban appeal is accepted'], ['appeal_denied', 'A ban appeal is denied'],
-    ['warn_issued', 'Someone is warned'], ['level_up', 'Someone levels up'], ['roblox_event', 'Something happens in the Roblox game'], ['roblox_verified', 'Someone links their Roblox account'], ['ticket_closed', 'A ticket is closed'], ['giveaway_ended', 'A giveaway ends'], ['raid_detected', 'Anti Raid detects a raid'], ['betrayal_detected', 'Anti Betray detects a betrayal']];
+    ['warn_issued', 'Someone is warned'], ['level_up', 'Someone levels up'], ['roblox_event', 'Something happens in the Roblox game'], ['roblox_verified', 'Someone links their Roblox account'], ['ticket_closed', 'A ticket is closed'], ['giveaway_ended', 'A giveaway ends'], ['raid_detected', 'Anti Raid detects a raid'], ['betrayal_detected', 'Anti Betray detects a betrayal'], ['shop_purchase', 'Someone buys from the shop']];
   const TIMED = ['interval', 'daily', 'weekly', 'monthly', 'once'];
   const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const TEXT_TRIGGERS = ['keyword', 'roblox_event', 'message_sent', 'message_edited', 'message_deleted'], EMOJI_TRIGGERS = ['reaction_added', 'reaction_removed'];
@@ -39,7 +39,7 @@ window.rexBuilder = (function () {
     roblox_event: '{roblox.event} is the event name, {roblox.player} the player, {roblox.name} their Roblox name, {roblox.id} their id.', roblox_verified: '{user} linked Roblox. {roblox.name} and {roblox.id} are their account.',
     member_join: '{user} is the new member.', member_leave: '{user} is the member who left.', member_ban: '{target} is the banned user.', ticket_create: '{user} opened {ticket}.', keyword: '{user} wrote the message, {text} is what they wrote.',
     role_gained: '{user} got the role {role}.', role_lost: '{user} lost the role {role}.', voice_join: '{user} joined {channel}.', voice_leave: '{user} left {channel}.', voice_switch: '{user} moved from {old} to {new} (now in {channel}).',
-    member_boost: '{user} just boosted.', member_unboost: '{user} stopped boosting.', settings_change: '{setting}, {old} and {new} describe the change, {user} made it.',
+    member_boost: '{user} just boosted.', member_unboost: '{user} stopped boosting.', shop_purchase: '{item}, {amount} and {price} describe the purchase, {user} bought it.', settings_change: '{setting}, {old} and {new} describe the change, {user} made it.',
     message_sent: '{user} wrote it in {channel}. {text} is the message and {message_link} jumps to it.', message_edited: '{user} edited it. {text} is the new text, {old} the old text.', message_deleted: '{user} wrote it. {text} is what it said.',
     reaction_added: '{user} reacted with {emoji} in {channel}. {message_link} jumps to the message.', reaction_removed: '{user} removed {emoji} in {channel}.',
     member_unban: '{target} was unbanned.', member_timeout: '{user} was timed out until {until}.', nick_changed: '{user} changed nickname from {old} to {new}.', bot_joined: '{user} is the bot that joined.',
@@ -57,7 +57,7 @@ window.rexBuilder = (function () {
     ['Server', ['add_role', 'remove_role', 'toggle_role', 'create_role', 'create_channel', 'rename_channel', 'set_topic', 'lock_channel', 'unlock_channel', 'create_thread', 'purge', 'create_invite', 'set_nick', 'slowmode']],
     ['Voice', ['move_voice', 'disconnect_voice']],
     ['Moderation', ['kick', 'ban', 'unban', 'timeout', 'remove_timeout']],
-    ['Rex', ['send_form', 'create_ticket', 'set_toggle', 'log']],
+    ['Rex', ['send_form', 'create_ticket', 'set_toggle', 'log', 'give_coins', 'take_coins', 'add_xp']],
     ['Flow', ['wait', 'branch', 'fork', 'repeat', 'stop']],
   ];
   const F = (k, t, l, extra) => Object.assign({ k, t, l }, extra || {});
@@ -77,6 +77,9 @@ window.rexBuilder = (function () {
     pick: { i: '🎲', n: 'Pick at random', d: 'Choose one option into {var.name}.', f: [F('name', 'text', 'Variable name'), F('options', 'strlist', 'Options', { max: 10, min: 2, ph: 'Option', len: 200 })] },
     counter: { i: '🔢', n: 'Counter', d: 'Count things. Read with {counter.name} or {ucount.name}.', f: [F('name', 'text', 'Counter name'), F('scope', 'select', 'Counts', { o: [['server', 'For the whole server'], ['user', 'For each person']] }), F('op', 'select', 'Do', { o: [['add', 'Add'], ['subtract', 'Subtract'], ['set', 'Set to'], ['reset', 'Reset to 0']] }), F('amount', 'num', 'Amount', { min: -1000000, max: 1000000 })] },
     set_nick: { i: '🪪', n: 'Change a nickname', d: 'Leave empty to clear it.', f: [F('to', 'select', 'Whose', { o: WHO }), F('nick', 'text', 'New nickname', { vars: 1 })] },
+    give_coins: { i: '🪙', n: 'Give coins', d: 'Adds coins in the economy.', f: [F('to', 'select', 'Give to', { o: WHO }), F('amount', 'num', 'Coins', { min: 1, max: 1000000000 })] },
+    take_coins: { i: '💸', n: 'Take coins', d: 'Removes coins (never below 0).', f: [F('to', 'select', 'Take from', { o: WHO }), F('amount', 'num', 'Coins', { min: 1, max: 1000000000 })] },
+    add_xp: { i: '✨', n: 'Give XP', d: 'Adds level XP.', f: [F('to', 'select', 'Give to', { o: WHO }), F('amount', 'num', 'XP', { min: 1, max: 1000000000 })] },
     slowmode: { i: '🐢', n: 'Set slowmode', d: '0 turns it off.', f: [F('channel', 'channel', 'Channel (empty = here)'), F('seconds', 'num', 'Seconds', { min: 0, max: 21600 })] },
     dm: { i: '✉️', n: 'Send a DM', d: 'Private message.', f: [F('text', 'area', 'Message', { vars: 1 }), F('to', 'select', 'Send to', { o: WHO })] },
     add_role: { i: '🏷️', n: 'Give a role', d: '', f: [F('role', 'role', 'Role'), F('to', 'select', 'Give it to', { o: WHO })] },
@@ -127,7 +130,7 @@ window.rexBuilder = (function () {
     delete_message: { ref: 'last', after: 0 }, pin: { ref: 'last' }, react: { ref: 'last', emoji: '👍' }, thread: { ref: 'last', title: 'Discussion' }, set_var: { name: '', value: '' }, store_var: { name: '', op: 'set', value: '', whose: 'actor' },
     delete_trigger_message: {}, pin_trigger_message: {}, reply_trigger: { text: '' }, create_thread: { channel: '', name: '' }, react_last: { emoji: '👍' },
     stop: {}, toggle_role: { role: '', to: 'user' }, remove_timeout: { to: 'target' }, lock_channel: { channel: '' }, unlock_channel: { channel: '' }, rename_channel: { channel: '', name: '' }, set_topic: { channel: '', text: '' }, purge: { channel: '', amount: 10 }, create_invite: { channel: '', name: 'invite', hours: 24, uses: 1 }, math: { name: 'result', a: '', op: 'add', b: '' }, text_tools: { name: 'text', value: '', op: 'upper' }, random_number: { name: 'number', min: 1, max: 100 }, move_voice: { to: 'user', channel: '' }, disconnect_voice: { to: 'user' }, unban: { user_id: '', reason: '' }, add_reaction_to_trigger: { emoji: '👍' }, announce_ping: { channel: '', role: '', text: '' },
-    pick: { name: '', options: ['', ''] }, counter: { name: '', scope: 'server', op: 'add', amount: 1 }, set_nick: { to: 'user', nick: '' }, slowmode: { channel: '', seconds: 5 },
+    pick: { name: '', options: ['', ''] }, counter: { name: '', scope: 'server', op: 'add', amount: 1 }, set_nick: { to: 'user', nick: '' }, slowmode: { channel: '', seconds: 5 }, give_coins: { to: 'user', amount: 100 }, take_coins: { to: 'user', amount: 100 }, add_xp: { to: 'user', amount: 100 },
   };
   /* ---------------------------------------------------------- 53 more blocks */
   const MINS = (l, o) => F('minutes', 'num', l || 'Minutes', Object.assign({ min: 1, max: 43200 }, o || {}));
