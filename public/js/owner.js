@@ -652,6 +652,12 @@
   }
 
   /* ---- health */
+  function hubUse(u) {
+    if (!u || !u.use) return 'Not available (the Hub is off or not reachable)';
+    const total = Object.values(u.use).reduce((a, b) => a + b, 0), pct = Math.round(total / 1000) / 1;   // free plan: 100,000 a day
+    const parts = Object.entries(u.use).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + fmtNum(v)).join(', ');
+    return fmtNum(total) + ' of 100,000 free (' + pct + '%)  ·  ' + parts;
+  }
   async function healthTab() {
     const d = await api('/api/admin/health'), s = d.stats || {};
     const ok = (v) => h('span', { class: 'badge ' + (v ? 'good' : 'bad') }, v ? 'OK' : 'Missing');
@@ -665,6 +671,8 @@
         h('tr', {}, h('td', {}, 'Discord login'), h('td', {}, ok(d.config.discord_login))), h('tr', {}, h('td', {}, 'Bot API key'), h('td', {}, ok(d.config.bot_api_key))),
         h('tr', {}, h('td', {}, 'Owner IDs'), h('td', {}, ok(d.config.owner_id))), h('tr', {}, h('td', {}, 'Settings schema synced'), h('td', {}, ok(d.schema_synced))),
         h('tr', {}, h('td', {}, 'Last heartbeat'), h('td', {}, s.ts ? timeAgo(s.ts) : 'Never')),
+        h('tr', {}, h('td', {}, 'Hub requests today'), h('td', {}, hubUse(d.hub_usage))),
+        h('tr', {}, h('td', {}, 'Hub, last 7 days'), h('td', {}, d.hub_usage && d.hub_usage.history ? d.hub_usage.history.map((x) => x[0].slice(5) + ': ' + fmtNum(x[1])).join('   ') : '-')),
         h('tr', {}, h('td', {}, 'Tiers'), h('td', {}, Object.entries(d.tier_counts).map(([k, v]) => k + ': ' + v).join('   ')))))));
   }
 
