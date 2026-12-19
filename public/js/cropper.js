@@ -1,7 +1,7 @@
 'use strict';
 /* Image cropper for every avatar / banner upload.
    rexCrop.open(file, width, height) -> Promise<dataURL | null>. The result is exactly width x height. Anything the picture does not cover
-   (zoomed out, or a picture that is too small) is filled with a blurred copy of the same picture. */
+   (zoomed out, or a picture that is too small) stays transparent. */
 window.rexCrop = (function () {
   function load(file) {
     return new Promise((resolve, reject) => {
@@ -11,27 +11,26 @@ window.rexCrop = (function () {
       rd.readAsDataURL(file);
     });
   }
-  /* draw the final picture: blurred cover underneath, the sharp picture on top at the chosen zoom/offset (offsets are in output pixels) */
+  /* draw the final picture: the picture on a transparent canvas at the chosen zoom/offset (offsets are in output pixels) */
   function render(img, W, H, zoom, ox, oy) {
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x = c.getContext('2d');
     const cover = Math.max(W / img.width, H / img.height);
     const bw = img.width * cover, bh = img.height * cover;
-    const blur = Math.round(Math.max(W, H) / 22), m = blur * 2;
-    x.fillStyle = '#0d1015'; x.fillRect(0, 0, W, H);
-    x.save(); x.filter = 'blur(' + blur + 'px)';
-    x.drawImage(img, (W - bw) / 2 - m, (H - bh) / 2 - m, bw + 2 * m, bh + 2 * m);   // the extra margin keeps blurred edges from fading out
-    x.restore();
-    x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, W, H);
+    x.clearRect(0, 0, W, H);                                   // plain: empty space stays transparent, nothing is added behind the picture
     const s = cover * zoom;
     x.drawImage(img, (W - img.width * s) / 2 + ox, (H - img.height * s) / 2 + oy, img.width * s, img.height * s);
     return c;
   }
   function encode(c) {
-    let out = c.toDataURL('image/webp', 0.9);
-    if (!out.startsWith('data:image/webp')) out = c.toDataURL('image/jpeg', 0.88);
-    let q = 0.8;
-    while (out.length * 0.75 > 400 * 1024 && q > 0.3) { out = c.toDataURL('image/jpeg', q); q -= 0.15; }
+    /* webp (or png where the browser can't make webp) so transparent pictures stay transparent; jpeg would turn it black */
+    const make = (cv) => { let o = cv.toDataURL('image/webp', 0.9); if (!o.startsWith('data:image/webp')) o = cv.toDataURL('image/png'); return o; };
+    let out = make(c), k = 1;
+    while (out.length * 0.75 > 400 * 1024 && k > 0.4) {
+      k *= 0.85;
+      const t = document.createElement('canvas'); t.width = Math.round(c.width * k); t.height = Math.round(c.height * k);
+      t.getContext('2d').drawImage(c, 0, 0, t.width, t.height); out = make(t);
+    }
     if (out.length * 0.75 > 400 * 1024) throw new Error('That image is too big even after shrinking.');
     return out;
   }
@@ -60,7 +59,7 @@ window.rexCrop = (function () {
       const card = document.createElement('div'); card.className = 'well'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Crop picture');
       card.style.cssText = 'background:#14171d;max-width:100%;display:grid;gap:12px;justify-items:center';
       const title = document.createElement('b'); title.textContent = 'Crop to ' + W + ' x ' + H;
-      const hint = document.createElement('div'); hint.className = 'muted small'; hint.textContent = 'Drag to move, zoom with the slider. Empty space is filled with a blurred copy of your picture.';
+      const hint = document.createElement('div'); hint.className = 'muted small'; hint.textContent = 'Drag to move, zoom with the slider. Empty space stays transparent.';
       const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:8px;justify-content:flex-end;width:100%';
       const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'btn ghost'; cancel.textContent = 'Cancel';
       const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = 'Use this crop';
