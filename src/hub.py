@@ -25,6 +25,9 @@ class Hub(DurableObject):
         self.ctx = ctx
         self.env = env
         self.waiters = []          # futures waiting for the next change
+        self.use = {}              # requests handled today by kind, kept in memory and saved to storage now and then
+        self.use_day = ""
+        self.use_saved = 0
 
     # --- storage helpers (SQLite-backed Durable Object key/value) -------------------------------------------
     def _get(self, key):
@@ -63,6 +66,38 @@ class Hub(DurableObject):
                 fut.set_result(ver)
         return ver
 
+    # --- usage counter: Durable Object requests per day (the free plan allows 100,000 a day) ---------------------
+    def _count(self, op):
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        if day != self.use_day:
+            if self.use_day:
+                self._flush()
+            raw = self.ctx.storage.kv.get("_use:" + day)
+            try:
+                self.use = json.loads(str(raw)) if raw else {}
+            except ValueError:
+                self.use = {}
+            self.use_day = day
+        self.use[str(op)] = self.use.get(str(op), 0) + 1
+        if time.time() - self.use_saved > 60:
+            self._flush()
+
+    def _flush(self):
+        if self.use_day:
+            self.ctx.storage.kv.put("_use:" + self.use_day, json.dumps(self.use))
+            self.use_saved = time.time()
+
+    def _history(self):
+        out = []
+        for i in range(1, 8):
+            d = time.strftime("%Y-%m-%d", time.gmtime(time.time() - i * 86400))
+            raw = self.ctx.storage.kv.get("_use:" + d)
+            try:
+                out.append([d, sum(json.loads(str(raw)).values()) if raw else 0])
+            except ValueError:
+                out.append([d, 0])
+        return out
+
     # --- one endpoint: POST {op, key, value, ttl, since, timeout} -------------------------------------------
     async def fetch(self, request):
         try:
@@ -71,6 +106,10 @@ class Hub(DurableObject):
             return _j({"ok": False}, status=400)
         op = msg.get("op")
         key = str(msg.get("key") or "")
+        self._count(op)
+        if op == "usage":
+            self._flush()
+            return _j({"ok": True, "day": self.use_day, "use": self.use, "history": self._history()})
         if op == "get":
             rec = self._get(key)
             return _j({"ok": True, "found": rec is not None, "value": rec["v"] if rec else None, "ver": self._version()})

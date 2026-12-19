@@ -1528,10 +1528,17 @@ class Default(WorkerEntrypoint):
         index = await self.store.get("bot:guilds") or {}
         queue = await self.store.get("q:all") or {}
         online = bool(stats) and now() - stats.get("ts", 0) < ONLINE_WINDOW
+        usage = None
+        if self.hub is not None:
+            try:
+                usage = await self.hub_call({"op": "usage"})
+            except Exception:
+                usage = None
         return json_response({
             "online": online,
             "server_time": now(),
             "stats": stats,
+            "hub_usage": usage,
             "synced_guilds": len(index),
             "tier_counts": {n: sum(1 for v in index.values() if v.get("t") == n) for n in TIER_NAMES},
             "pending_changes": sum(len(v) for v in queue.values()),
