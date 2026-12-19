@@ -1325,6 +1325,10 @@ class Default(WorkerEntrypoint):
                 return await self.api_guild_save(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "undo" and method == "POST":
                 return await self.api_undo(request, url, session, gid)
+            if len(parts) == 5 and parts[4] == "invites" and method == "GET":
+                return await self.api_invites_get(session, gid)
+            if len(parts) == 5 and parts[4] == "invite-edit" and method == "POST":
+                return await self.api_invite_edit(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "panel" and method == "POST":
                 return await self.api_panel(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "creator-check" and method == "GET":
@@ -1819,6 +1823,53 @@ class Default(WorkerEntrypoint):
         await self.store.put("lb:" + gid, rec, ttl=3 * 24 * 3600)
         return json_response({"ok": True, "rows": len(rows)})
 
+    async def bot_invites(self, body):
+        if not isinstance(body, dict):
+            raise HttpError(400, "bad_request", "Expected an object.")
+        gid = str(body.get("gid", ""))
+        if not SNOWFLAKE.match(gid):
+            raise HttpError(400, "bad_request", "Bad guild id.")
+        if body.get("off"):
+            await self.store.delete("invs:" + gid)
+            return json_response({"ok": True, "removed": True})
+        n = lambda v: clean_int(v, 0, 10**9) or 0
+        t = body.get("totals") if isinstance(body.get("totals"), dict) else {}
+        rec = {
+            "totals": {k: n(t.get(k)) for k in ("joins", "here", "left", "fake")},
+            "top": [{"id": str(r.get("id")), "name": clean_str(r.get("name"), 40) or "Member", **{k: n(r.get(k)) for k in ("regular", "left", "fake", "total")}}
+                    for r in (body.get("top") or [])[:25] if isinstance(r, dict) and SNOWFLAKE.match(str(r.get("id", "")))],
+            "codes": [{"code": clean_str(r.get("code"), 40), "by": clean_str(r.get("by"), 40), "uses": n(r.get("uses"))} for r in (body.get("codes") or [])[:12] if isinstance(r, dict)],
+            "recent": [{"id": str(r.get("id")), "name": clean_str(r.get("name"), 40) or "Member", "by": clean_str(r.get("by"), 40), "code": clean_str(r.get("code"), 40), "ts": n(r.get("ts")),
+                        "fake": bool(r.get("fake")), "why": clean_str(r.get("why"), 30), "guess": bool(r.get("guess"))}
+                       for r in (body.get("recent") or [])[:25] if isinstance(r, dict) and SNOWFLAKE.match(str(r.get("id", "")))],
+            "ts": now()}
+        await self.store.put("invs:" + gid, rec, ttl=3 * 24 * 3600)
+        return json_response({"ok": True})
+
+    async def api_invites_get(self, session, gid):
+        self.guild_access(session, gid)
+        rec = await self.store.get("invs:" + gid)
+        return json_response({"data": rec})
+
+    async def api_invite_edit(self, request, url, session, gid):
+        self.check_mutation(request, url, session)
+        user = session["user"]
+        if not self.guild_access(session, gid)["admin"]:
+            raise HttpError(403, "forbidden", "Only a server admin can change invite counts.")
+        if rate_limited("ie:" + user["id"], 30, 300):
+            raise HttpError(429, "slow_down", "Too many edits. Wait a few minutes.")
+        if not await self.store.get("guild:" + gid):
+            raise HttpError(404, "bot_not_in_server", "REX is not in that server yet.")
+        body = await self.read_json(request, 512)
+        body = body if isinstance(body, dict) else {}
+        action, uid = str(body.get("action") or ""), str(body.get("user") or "")
+        if action not in ("add", "remove", "reset", "fake", "real") or not SNOWFLAKE.match(uid):
+            raise HttpError(400, "bad_request", "Choose an action and a member.")
+        rid = secrets.token_hex(6)
+        await self.enqueue(gid, {"id": rid, "ts": now(), "by": user["id"], "byname": user["name"], "op": "invite_edit",
+                                 "args": {"action": action, "user": uid, "amount": clean_int(body.get("amount"), 1, 100000) or 1}})
+        return json_response({"queued": True, "id": rid}, status=202)
+
     async def api_leaderboard_get(self, request, url):
         if rate_limited("lb:" + self.client_ip(request), 60, 60):
             raise HttpError(429, "slow_down", "Too many requests.")
@@ -2306,6 +2357,8 @@ class Default(WorkerEntrypoint):
             return await self.bot_incident(request, await self.read_json(request, 3 * 1024 * 1024))
         if tail == ["transcript"] and method == "POST":
             return await self.bot_transcript(request, await self.read_json(request, 3 * 1024 * 1024))
+        if tail == ["invites"] and method == "POST":
+            return await self.bot_invites(await self.read_json(request, 96 * 1024))
         if tail == ["leaderboard"] and method == "POST":
             return await self.bot_leaderboard(await self.read_json(request, 64 * 1024))
         if tail == ["ownercode"] and method == "POST":
