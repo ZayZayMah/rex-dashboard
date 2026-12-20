@@ -149,7 +149,8 @@
     return s.replace(/\n/g, '<br>');
   }
   const sampleCode = () => 'REX-' + String((M.code && M.code.tier) || 'premium').toUpperCase() + '-K7M2Q9XW4HNB6RTV';
-  const fillVars = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (k === 'code' ? sampleCode() : SAMPLE[k] !== undefined ? SAMPLE[k] : m));
+  const SYS_SAMPLE = { code: '482913', reason: 'Give Rex Ultra to My Cool Server for 30 days', expiry: '10 minutes', changes: 'Anti Raid', name: 'Alex', first_name: 'Alex', server: 'My Cool Server' };
+  const fillVars = (t) => t.replace(/\{(\w+)\}/g, (m, k) => (M.system && SYS_SAMPLE[k] !== undefined ? SYS_SAMPLE[k] : k === 'code' ? sampleCode() : SAMPLE[k] !== undefined ? SAMPLE[k] : m));
 
   /* ---------- DOM skeleton */
   const stage = h('div', { class: 'eb-stage' }), canvasWrap = h('div', { class: 'eb-canvas-wrap' }, stage);
