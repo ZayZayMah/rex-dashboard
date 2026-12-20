@@ -11,7 +11,7 @@ import secrets
 SNOWFLAKE = re.compile(r"^\d{15,25}$")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 TIERS = ("free", "premium", "priority", "ultra")
-TYPES = ("toggle", "text", "url", "number", "select", "channel", "role", "user", "tags", "tickettypes", "ticketpanels", "applyforms", "roles", "builder", "card", "channels", "levelroles", "creators")
+TYPES = ("toggle", "text", "url", "number", "select", "channel", "role", "user", "tags", "tickettypes", "ticketpanels", "tpanels", "applyforms", "roles", "builder", "card", "channels", "levelroles", "creators")
 TEXT_KINDS = ("text", "announcement")
 
 
@@ -227,6 +227,80 @@ def validate_value(spec, raw, guild):
                         "staff_role_id": clean_str(item.get("staff_role_id"), 25), "welcome": clean_str(item.get("welcome"), 500),
                         "max_open": mo if isinstance(mo, int) and not isinstance(mo, bool) and 1 <= mo <= 5 else 1,
                         "questions": [q for q in qs if q][:5]})
+        return out
+
+    if kind == "tpanels":
+        if not isinstance(raw, list) or len(raw) > int(spec.get("maxitems", 24)):
+            raise ValueError(f"{label}: too many panels or invalid data.")
+        chan_ids = {c["id"] for c in guild.get("channels", [])}
+        role_ids = {r["id"] for r in guild.get("roles", [])}
+        pick = lambda v, ids: v if isinstance(v, str) and v in ids else ""
+        flag = lambda v: bool(v) if isinstance(v, (bool, int)) else False
+        small = lambda v, lo, hi, d: v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else d
+        kinds = ("channel", "thread", "apply_dm", "apply_web", "modmail")
+        out, seen_names = [], set()
+        for p in raw:
+            if not isinstance(p, dict):
+                raise ValueError(f"{label}: invalid panel.")
+            name = clean_str(p.get("name"), 45)
+            if not name:
+                raise ValueError(f"{label}: every panel needs a name.")
+            if name.lower() in seen_names:
+                raise ValueError(f"{label}: two panels are called '{name}'.")
+            seen_names.add(name.lower())
+            kind = p.get("kind") if p.get("kind") in kinds else "channel"
+            style = "menu" if p.get("style") == "menu" else "buttons"
+            btns, seen = [], set()
+            for b in (p.get("buttons") or [])[: (25 if style == "menu" else 5)]:
+                if not isinstance(b, dict):
+                    continue
+                bl = clean_str(b.get("label"), 45)
+                if not bl:
+                    raise ValueError(f"{label}: every button needs a name.")
+                if bl.lower() in seen:
+                    raise ValueError(f"{label}: two buttons are called '{bl}'.")
+                seen.add(bl.lower())
+                qs = []
+                for q in (b.get("questions") or [])[:10]:
+                    if not isinstance(q, dict):
+                        continue
+                    qt = clean_str(q.get("q"), 300)
+                    if not qt:
+                        continue
+                    k = q.get("kind") if q.get("kind") in ("short", "long", "choice") else "short"
+                    opts = [clean_str(o, 80) for o in (q.get("options") or [])[:10] if isinstance(o, str)]
+                    opts = [o for o in opts if o]
+                    if k == "choice" and len(opts) < 2:
+                        k = "short"
+                    qs.append({"q": qt, "kind": k, "required": flag(q.get("required", True)), "options": opts if k == "choice" else []})
+                form = flag(b.get("form")) or kind in ("apply_dm", "apply_web")
+                if kind in ("apply_dm", "apply_web") and not qs:
+                    raise ValueError(f"{label}: add at least one question to '{bl}'.")
+                btns.append({"id": clean_str(b.get("id"), 12), "label": bl, "emoji": clean_str(b.get("emoji"), 8),
+                             "color": b.get("color") if b.get("color") in ("primary", "success", "danger", "secondary") else "primary",
+                             "form": form and bool(qs), "questions": qs, "what": clean_str(b.get("what"), 100),
+                             "welcome": clean_str(b.get("welcome"), 1000), "name_tpl": clean_str(b.get("name_tpl"), 100), "desc_tpl": clean_str(b.get("desc_tpl"), 300),
+                             "category_id": pick(b.get("category_id"), chan_ids), "staff_role_id": pick(b.get("staff_role_id"), role_ids),
+                             "ping_role_id": pick(b.get("ping_role_id"), role_ids), "max_open": small(b.get("max_open"), 1, 5, 1)})
+            if not btns:
+                raise ValueError(f"{label}: '{name}' needs at least one button.")
+            ex = p.get("extras") if isinstance(p.get("extras"), dict) else {}
+            ap = p.get("apply") if isinstance(p.get("apply"), dict) else {}
+            color = clean_str(p.get("color"), 7)
+            out.append({"id": clean_str(p.get("id"), 12), "name": name, "kind": kind, "style": style, "channel_id": pick(p.get("channel_id"), chan_ids),
+                        "title": clean_str(p.get("title"), 100), "description": clean_str(p.get("description"), 1000),
+                        "color": color if re.match(r"^#[0-9a-fA-F]{6}$", color or "") else "", "banner": clean_str(p.get("banner"), 300),
+                        "welcome": clean_str(p.get("welcome"), 1000), "name_tpl": clean_str(p.get("name_tpl"), 100) or "{type}-ticket-{username}",
+                        "desc_tpl": clean_str(p.get("desc_tpl"), 300), "category_id": pick(p.get("category_id"), chan_ids),
+                        "staff_role_id": pick(p.get("staff_role_id"), role_ids), "ping_role_id": pick(p.get("ping_role_id"), role_ids),
+                        "buttons": btns,
+                        "extras": {"dm_owner": flag(ex.get("dm_owner")), "rating": flag(ex.get("rating", True)), "close_reason": flag(ex.get("close_reason", True)),
+                                   "transcript": flag(ex.get("transcript")), "reopen": flag(ex.get("reopen")), "autoclose_hours": small(ex.get("autoclose_hours"), 0, 720, 0),
+                                   "warn_hours": small(ex.get("warn_hours"), 0, 720, 0), "log_channel_id": pick(ex.get("log_channel_id"), chan_ids)},
+                        "apply": {"max_per_person": small(ap.get("max_per_person"), 1, 10, 1), "cooldown_hours": small(ap.get("cooldown_hours"), 0, 720, 24),
+                                  "accept_role": pick(ap.get("accept_role"), role_ids)}})
+        if len(json.dumps(out, separators=(",", ":"))) > 200000:
+            raise ValueError(f"{label} is too large.")
         return out
 
     if kind == "applyforms":
