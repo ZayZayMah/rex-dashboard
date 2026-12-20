@@ -278,7 +278,7 @@ def validate_value(spec, raw, guild):
                     raise ValueError(f"{label}: add at least one question to '{bl}'.")
                 btns.append({"id": clean_str(b.get("id"), 12), "label": bl, "emoji": clean_str(b.get("emoji"), 8),
                              "color": b.get("color") if b.get("color") in ("primary", "success", "danger", "secondary") else "primary",
-                             "form": form and bool(qs), "questions": qs, "what": clean_str(b.get("what"), 100),
+                             "form": form and bool(qs), "questions": qs, "what": clean_str(b.get("what"), 100), "legacy": (b.get("legacy") if isinstance(b.get("legacy"), dict) and len(json.dumps(b.get("legacy"))) <= 20000 else None),
                              "welcome": clean_str(b.get("welcome"), 1000), "name_tpl": clean_str(b.get("name_tpl"), 100), "desc_tpl": clean_str(b.get("desc_tpl"), 300),
                              "category_id": pick(b.get("category_id"), chan_ids), "staff_role_id": pick(b.get("staff_role_id"), role_ids),
                              "ping_role_id": pick(b.get("ping_role_id"), role_ids), "max_open": small(b.get("max_open"), 1, 5, 1)})
