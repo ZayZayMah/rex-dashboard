@@ -162,13 +162,15 @@
   const zLabel = h('span', { class: 'eb-z' }, '100%');
   const bSave = h('button', { type: 'button', class: 'eb-save', onclick: save }, 'Save');
   const status = h('span', { class: 'eb-status' });
+  const bCodeBtn = h('button', { type: 'button', class: 'eb-ghost', onclick: codeSettings }, '🎟 Code');
+  const bReset = h('button', { type: 'button', class: 'eb-ghost', hidden: true, onclick: async () => { if (await rexDialog.confirm('Reset this email?', 'The design and subject go back to the default. Your edits are lost.', 'Reset', true)) { try { await api('/api/owner/email/templates/' + tplId + '/reset', { method: 'POST', body: {} }); dirty = false; location.reload(); } catch (e) { toast(e.message, 'bad'); } } } }, 'Reset to default');
   const bAuto = h('button', { type: 'button', class: 'eb-ghost eb-auto-btn', title: 'Choose when and to whom this email is sent automatically', onclick: () => automation() }, '⚡ Automation');
   const bar = h('header', { class: 'eb-bar' },
     h('button', { type: 'button', class: 'eb-back', title: 'Back', 'aria-label': 'Back', onclick: goBack }, '←'),
     nameIn, h('div', { class: 'eb-segs' }, bDesk, bMob), h('div', { class: 'eb-segs' }, bEdit, bPrev),
     h('div', { class: 'eb-tools' }, bUndo, bRedo,
       h('button', { type: 'button', class: 'eb-ic', 'aria-label': 'Zoom out', onclick: () => setZoom(zoom - 0.1) }, '−'), zLabel, h('button', { type: 'button', class: 'eb-ic', 'aria-label': 'Zoom in', onclick: () => setZoom(zoom + 0.1) }, '+')),
-    status, ...(PAGE ? [pageTheme(), h('button', { type: 'button', class: 'eb-ghost', onclick: copyLink }, 'Copy link')] : (REPLY ? [] : [h('button', { type: 'button', class: 'eb-ghost', onclick: codeSettings }, '🎟 Code'), bAuto, h('button', { type: 'button', class: 'eb-ghost', onclick: testSend }, 'Send test')])), bSave);
+    status, ...(PAGE ? [pageTheme(), h('button', { type: 'button', class: 'eb-ghost', onclick: copyLink }, 'Copy link')] : (REPLY ? [] : [bCodeBtn, bReset, bAuto, h('button', { type: 'button', class: 'eb-ghost', onclick: testSend }, 'Send test')])), bSave);
   app.replaceChildren(h('div', { class: 'eb' }, bar, h('div', { class: 'eb-body' }, left, h('main', { class: 'eb-main' }, canvasWrap, previewBox), right)));
 
   function syncBar() { if (!PAGE) bAuto.classList.toggle('on', !!M.enabled && M.send_when !== 'manual'); if (!PAGE) bAuto.textContent = '⚡ Automation' + (M.enabled && M.send_when !== 'manual' ? ': on' : ''); bUndo.disabled = !undo.length; bRedo.disabled = !redo.length; bSave.textContent = REPLY ? 'Send reply' : (dirty ? 'Save' : 'Saved'); bSave.classList.toggle('clean', !dirty); zLabel.textContent = Math.round(zoom * 100) + '%'; }
@@ -438,7 +440,7 @@
     }
     previewBox.replaceChildren(h('p', { class: 'eb-help' }, 'Building the real email…'));
     try {
-      const r = await api('/api/owner/email/render', { method: 'POST', body: { design: D, subject: M.subject, dark: pdark } });
+      const r = await api('/api/owner/email/render', { method: 'POST', body: { design: D, subject: M.subject, dark: pdark, sys: M.system ? tplId : '' } });
       const fr = h('iframe', { class: 'eb-frame', title: 'Email preview', src: r.url }); fr.style.width = (dev === 'd' ? D.w + 40 : MOB + 24) + 'px';
       fr.style.maxWidth = '100%';
       const lt = h('button', { type: 'button', class: 'eb-seg' + (pdark ? '' : ' on'), onclick: () => { pdark = false; showPreview(); } }, '☀ Light'), dk = h('button', { type: 'button', class: 'eb-seg' + (pdark ? ' on' : ''), onclick: () => { pdark = true; showPreview(); } }, '☾ Dark');
@@ -480,7 +482,7 @@
     const to = await rexDialog.prompt('Send a test', 'Where should the test go? It shows sample values for the name and links.', { ok: 'Send test', input: { placeholder: 'you@example.com', maxlength: 120 } });
     if (!to) return;
     status.textContent = 'Sending test…';
-    try { await api('/api/owner/email/test', { method: 'POST', body: { to, design: D, subject: M.subject } }); toast('Test sent to ' + to, 'good'); } catch (e) { toast(e.message, 'bad'); }
+    try { await api('/api/owner/email/test', { method: 'POST', body: { to, design: D, subject: M.subject, sys: M.system ? tplId : '' } }); toast('Test sent to ' + to, 'good'); } catch (e) { toast(e.message, 'bad'); }
     status.textContent = '';
   }
 
@@ -673,7 +675,7 @@
       const r0 = await pickStartPage(); D = r0.d; M.name = r0.name || pageName; dirty = true; history.replaceState(null, '', '/page-builder?name=' + pageName);
     }
   } else if (tplId) {
-    try { const t = await api('/api/owner/email/templates/' + tplId); D = t.design; M = { name: t.name, subject: t.subject, send_to: t.send_to, send_when: t.send_when, when_at: t.when_at || 'now', at_time: t.at_time || '09:00', enabled: !!t.enabled, code: t.code || M.code }; if (!/^(everyone|essential|target|tag:.+)$/.test(M.send_to)) M.send_to = 'everyone'; if (M.send_when !== 'manual' && M.send_to === 'everyone') M.send_to = 'target'; }
+    try { const t = await api('/api/owner/email/templates/' + tplId); D = t.design; M = { name: t.name, subject: t.subject, send_to: t.send_to, send_when: t.send_when, when_at: t.when_at || 'now', at_time: t.at_time || '09:00', enabled: !!t.enabled, code: t.code || M.code, system: t.system || '' }; if (M.system) { bCodeBtn.hidden = true; bAuto.hidden = true; bReset.hidden = false; } if (!/^(everyone|essential|target|tag:.+)$/.test(M.send_to)) M.send_to = 'everyone'; if (M.send_when !== 'manual' && M.send_to === 'everyone') M.send_to = 'target'; }
     catch (e) { app.replaceChildren(stateScreen('Email not found', e.message, h('a', { class: 'btn', href: '/owner#email' }, 'Back'))); return; }
   } else {
     const st0 = await chooseStart();

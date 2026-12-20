@@ -1301,7 +1301,7 @@ def eligible(u, send_to):
 def _vars(w, origin, key, name, extra=None):
     v = {"name": name or "there", "dashboard_url": origin + "/dashboard", "site_url": origin, "unsubscribe_url": _unsub_url(w, origin, key) if key else "#",
          "unsubscribe_link": _prefs_url(w, origin, key) if key else origin + "/", "logo_url": origin + "/img/rex-logo.png", "support_url": origin + "/support",
-         "date": time.strftime("%B %d, %Y", time.gmtime()), "server": "", "code": "",
+         "date": time.strftime("%B %d, %Y", time.gmtime()), "server": "", "code": "", "reason": "", "expiry": "", "changes": "",
          "boost_tier": "", "boost_count": "", "boost_txn": "", "boost_date": "", "boost_expires": "", "boost_server": "", "boost_user": "", "boost_status": "", "tier": "", "boost_days": ""}
     v.update(extra or {})
     return v
@@ -1340,8 +1340,18 @@ async def _make_codes(w, cfg, n, who):
     return codes
 
 
+async def _with_system(w):
+    import verify
+    for k in verify.SYSTEM_IDS:
+        try:
+            await verify.ensure_tpl(w, k)
+        except Exception:
+            pass
+    return await w.store.get("email:tpls") or []
+
+
 def _tpl_row(t):
-    return {k: t.get(k) for k in ("id", "name", "subject", "send_to", "send_when", "when_at", "at_time", "enabled", "updated", "sent", "premade", "detached")}
+    return {k: t.get(k) for k in ("id", "name", "subject", "send_to", "send_when", "when_at", "at_time", "enabled", "updated", "sent", "premade", "detached", "system")}
 
 
 def _clean_tpl(body, prev, tag_ids):
@@ -1804,7 +1814,7 @@ async def owner_email_route(w, request, url, path, method, session):
             auth = "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({"client_id": w.cfg("GMAIL_CLIENT_ID"), "redirect_uri": GMAIL_REDIRECT, "response_type": "code",
                                                                                  "scope": GMAIL_SCOPES, "access_type": "offline", "prompt": "consent"})
         return jr({"configured": configured, "connected": g.get("addr", ""), "can_read": _can_read(g), "auth_url": auth, "audience": aud, "sent_today": day["n"], "cap": DAILY_CAP,
-                   "campaigns": (await w.store.get("email:camps") or [])[:15], "templates": await w.store.get("email:tpls") or [],
+                   "campaigns": (await w.store.get("email:camps") or [])[:15], "templates": await _with_system(w),
                    "events": EVENTS, "tags": tags, "send_at": SEND_AT})
     if tail == ["meta"] and method == "GET":
         return jr({"fonts": _fonts(), "variables": list(_mail.VARIABLES), "events": EVENTS, "send_at": SEND_AT, "tags": await get_tags(w), "mob_w": _mail.MOB_W,
@@ -1932,6 +1942,8 @@ async def owner_email_route(w, request, url, path, method, session):
             raise err(404, "not_found", "That email doesn't exist.")
         tpl = _clean_tpl(body, prev, {t["id"] for t in await get_tags(w)})
         tpl["id"] = tid
+        if prev.get("system"):      # the code emails are only ever sent with a code, never as a campaign
+            tpl["system"], tpl["send_when"], tpl["enabled"], tpl["send_to"] = prev["system"], "manual", False, "target"
         if prev.get("premade"):     # a hand-edited premade email stops following the updates until an owner turns that back on
             tpl["premade"], tpl["detached"] = prev["premade"], True
             import updates
@@ -1939,7 +1951,17 @@ async def owner_email_route(w, request, url, path, method, session):
         await w.store.put("email:tpl:" + tid, tpl)
         await _index_put(w, tpl)
         return jr({"ok": True, "id": tid, "template": _tpl_row(tpl)})
+    if len(tail) == 3 and tail[0] == "templates" and tail[2] == "reset" and method == "POST":
+        import verify
+        kind = verify.kind_of_id(tail[1])
+        if not kind:
+            raise err(400, "not_system", "Only the code emails can be reset to their default design.")
+        await verify.ensure_tpl(w, kind, reset=True)
+        return jr({"ok": True})
     if len(tail) == 2 and tail[0] == "templates" and method == "DELETE":
+        import verify
+        if verify.kind_of_id(tail[1]):
+            raise err(400, "system", "This email is sent with every code, so it can't be deleted. You can edit it or reset it to the default design.")
         if tail[1] in ("feed00feed01", "feed00feed02"):
             raise err(400, "premade", "This is a premade email, so it can't be deleted. You can edit it, and it keeps your edits.")
         if re.match(r"^[a-f0-9]{12}$", tail[1]):
@@ -1976,7 +1998,9 @@ async def owner_email_route(w, request, url, path, method, session):
         except ValueError as ex:
             raise err(400, "bad_design", str(ex))
         who = session["user"]["name"]
-        v = _vars(w, origin, session["user"]["id"], who, {"code": SAMPLE_CODE, **SAMPLE_BOOST})
+        import verify
+        sysmode = bool(verify.kind_of_id(str(body.get("sys") or ""))) if isinstance(body, dict) else False
+        v = _vars(w, origin, session["user"]["id"], who, {**SAMPLE_BOOST, **(verify.SAMPLE_ALL if sysmode else {"code": SAMPLE_CODE})})
         doc, text = _mail.render(_mail.skin(design, await _site_theme(w)), v, H("clean_str")(body.get("subject"), 150), force_dark=bool(body.get("dark")))
         tok = secrets.token_urlsafe(18)
         await w.store.put("email:pv:" + tok, {"html": doc}, ttl=600)
@@ -1993,7 +2017,10 @@ async def owner_email_route(w, request, url, path, method, session):
         except ValueError as ex:
             raise err(400, "bad_design", str(ex))
         tpl = {"design": design, "subject": "[Test] " + (H("clean_str")(body.get("subject"), 140) or "Rex email")}
-        ok = await _send_one(w, g, tpl, session["user"]["id"], to, session["user"]["name"], origin, {"code": SAMPLE_CODE})
+        import verify
+        extra = dict(verify.SAMPLE_ALL) if verify.kind_of_id(str(body.get("sys") or "")) else {"code": SAMPLE_CODE}
+        extra["name"] = session["user"]["name"]
+        ok = await _send_one(w, g, tpl, session["user"]["id"], to, session["user"]["name"], origin, extra)
         if g.get("at"):
             await w.store.put("email:gmail", g)
         if not ok:
@@ -2011,6 +2038,8 @@ async def owner_email_route(w, request, url, path, method, session):
             tpl = await w.store.get("email:tpl:" + tid) if re.match(r"^[a-f0-9]{12}$", tid) else None
             if not tpl:
                 raise err(404, "not_found", "Save the email first, then send it.")
+            if tpl.get("system"):
+                raise err(400, "system", "The code emails are only sent together with a code, so they can't be sent to a list.")
             aud = body.get("audience")
             recips = []
             if aud == "test":
