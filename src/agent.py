@@ -94,9 +94,14 @@ async def confirm_send(w, raw):
         origin = w.site_origins()[0] or ""
     except Exception:
         origin = ""
-    html = verify.build_html(t, v, await verify.pick_theme(w, t), origin)
-    text = verify._fill(t["title"], v) + "\n" + verify._fill(t["intro"], v) + "\nCode: " + code + "\n" + verify._fill(t["footer"], v)
-    st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], addr, verify._fill(t["subject"], v), html, text, "mailto:" + g["addr"]))
+    saved = await verify.render_saved(w, "owner", v, origin)
+    if saved:
+        subject, html, text = saved
+    else:
+        html = verify.build_html(t, v, await verify.pick_theme(w, t), origin)
+        text = verify._fill(t["title"], v) + "\n" + verify._fill(t["intro"], v) + "\nCode: " + code + "\n" + verify._fill(t["footer"], v)
+        subject = verify._fill(t["subject"], v)
+    st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], addr, subject, html, text, "mailto:" + g["addr"]))
     return {"ok": st == 200, "masked": _mask(addr), "reason": None if st == 200 else "send_failed"}
 
 

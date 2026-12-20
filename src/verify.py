@@ -6,6 +6,7 @@ If the person has no email on file, or email sending isn't connected, the check 
 The email wording is editable by the owners (KV 'verifytpl') with variables {code} {expiry} {changes} {name} {server}.
 The look follows the website theme (normal / halloween / christmas) unless the owners pin one in the template.
 """
+import json
 import re
 import secrets
 from agent import token_hash, safe_equal, _mask
@@ -136,9 +137,14 @@ async def send(w, session, changes_text, server="", origin=""):
             origin = w.site_origins()[0] or ""
         except Exception:
             origin = ""
-    html = build_html(t, v, await pick_theme(w, t), origin)
-    text = _fill(t["title"], v) + "\n" + _fill(t["intro"], v) + "\nCode: " + code + "\n" + _fill(t["footer"], v)
-    st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], addr, _fill(t["subject"], v), html, text, "mailto:" + g["addr"]))
+    saved = await render_saved(w, "verify", v, origin)
+    if saved:
+        subject, html, text = saved
+    else:
+        html = build_html(t, v, await pick_theme(w, t), origin)
+        text = _fill(t["title"], v) + "\n" + _fill(t["intro"], v) + "\nCode: " + code + "\n" + _fill(t["footer"], v)
+        subject = _fill(t["subject"], v)
+    st, _ = await features._gmail_send(w, g, features.build_mime(g["addr"], addr, subject, html, text, "mailto:" + g["addr"]))
     return {"ok": st == 200, "masked": _mask(addr), "reason": None if st == 200 else "send_failed"}
 
 
@@ -158,3 +164,70 @@ async def check(w, session, code):
     rec["tries"] = rec.get("tries", 0) + 1
     await w.store.put("vcode:" + uid, rec, ttl=CODE_TTL)
     return {"ok": False, "reason": "wrong", "left": 5 - rec["tries"]}
+
+
+# ---- the two code emails as saved emails in the email builder (Owner tools -> Email), locked: they can be edited and reset, never deleted
+SYSTEM_IDS = {"verify": "c0de00000001", "owner": "c0de00000002"}
+SYSTEM_NAMES = {"verify": "Verification code", "owner": "Owner confirmation"}
+SAMPLE_ALL = {"code": "482913", "reason": "Give Rex Ultra to My Cool Server for 30 days", "expiry": "10 minutes", "changes": "Anti Raid", "name": "Alex", "server": "My Cool Server"}
+
+
+def kind_of_id(tid):
+    for k, v in SYSTEM_IDS.items():
+        if v == tid:
+            return k
+    return None
+
+
+def _lines(text, per=64):
+    return max(1, sum(max(1, -(-len(part) // per)) for part in str(text).split("\n")))
+
+
+def design_for(t):
+    """A builder design that looks like the old form email, from its five texts."""
+    def T(i, y, h, text, size, bold, color, x=40, wd=520):
+        return {"id": i, "t": "text", "d": {"x": x, "y": y, "w": wd, "h": h}, "text": text, "size": size, "bold": bold, "color": color, "align": "center"}
+    ih = _lines(t["intro"]) * 24 + 8
+    y = 196
+    els = [{"id": "logo", "t": "image", "d": {"x": 264, "y": 28, "w": 72, "h": 72}, "src": "{logo_url}", "alt": "Rex", "fit": "auto"},
+           T("tag", 112, 22, "REX SECURITY", 12, True, "#2f8cff"), T("h1", 140, 44, t["title"], 26, True, "#ffffff"),
+           T("intro", y, ih, t["intro"], 15, False, "#c7d2ea")]
+    y += ih + 14
+    els.append(T("lab", y, 20, t["label"], 12, True, "#8593b3"))
+    y += 30
+    els.append({"id": "box", "t": "rect", "d": {"x": 130, "y": y, "w": 340, "h": 76}, "bg": "#050a14", "radius": 14})
+    els.append(T("code", y + 15, 46, "{code}", 36, True, "#2f8cff", 130, 340))
+    y += 100
+    els.append(T("foot", y, _lines(t["footer"], 76) * 20 + 8, t["footer"], 13, False, "#8593b3"))
+    return {"v": 1, "w": 600, "bg": "#050a14", "page": "#0a1222", "color": "#eaf1ff", "link": "#5aa9ff", "radius": 22, "outer": 20, "dark": "off",
+            "pre": t["subject"], "font": "arial", "els": els}
+
+
+async def ensure_tpl(w, kind, reset=False):
+    """Makes sure the saved email for this kind exists. First time it is built from the owner's current form wording, so nothing changes visually."""
+    import features
+    tid = SYSTEM_IDS[kind]
+    cur = await w.store.get("email:tpl:" + tid)
+    if cur and not reset:
+        return cur
+    t = dict(kind_of(kind)[1]) if reset else await get_tpl(w, kind)
+    tpl = {"id": tid, "name": SYSTEM_NAMES[kind], "subject": t["subject"], "design": features._mail.clean_design(design_for(t)), "send_to": "target", "send_when": "manual",
+           "when_at": "now", "at_time": "09:00", "enabled": False, "updated": features.H("now")(), "sent": int((cur or {}).get("sent", 0)), "system": kind}
+    await w.store.put("email:tpl:" + tid, tpl)
+    await features._index_put(w, tpl)
+    return tpl
+
+
+async def render_saved(w, kind, v, origin=""):
+    """(subject, html, text) from the saved builder email, or None so the caller falls back to the plain form email."""
+    try:
+        import features
+        tpl = await ensure_tpl(w, kind)
+        vv = features._vars(w, origin, None, v.get("name"), v)
+        doc, text = features._mail.render(features._mail.skin(tpl["design"], await features._site_theme(w)), vv, tpl["subject"])
+        subject = features._mail.fill_vars(tpl["subject"], vv)
+        if "{code}" in json.dumps(tpl["design"]) and str(v.get("code")) not in doc:
+            return None                                   # the saved design lost its {code}: never send a code email without the code
+        return subject, doc, text
+    except Exception:
+        return None
