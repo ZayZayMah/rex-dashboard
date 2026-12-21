@@ -114,7 +114,7 @@
             field(isApply ? 'Position / form name' : 'Name', text(b.label, (v) => { b.label = v; }, { maxlength: 45 })),
             field('Emoji', text(b.emoji, (v) => { b.emoji = v; }, { maxlength: 8, placeholder: '🎫' })),
             wiz.style === 'buttons' ? field('Colour', sel(COLORS, b.color, (v) => { b.color = v; })) : null,
-            isApply || wiz.kind === 'modmail' ? null : field('Ask a form first?', sel([['0', 'No, open straight away'], ['1', 'Yes, ask questions']], b.form ? '1' : '0', (v) => { b.form = v === '1'; if (b.form && !b.questions.length) b.questions = [blankQ()]; }))),
+            null),
           wiz.buttons.length > 1 ? h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => { wiz.buttons.splice(i, 1); tab = 0; paint(); } }, 'Remove') : null)),
         wiz.buttons.length < (wiz.style === 'menu' ? 25 : 5) ? h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => { const b = blankBtn(isApply ? 'Apply' : 'New type'); if (isApply) { b.form = true; b.questions = [blankQ()]; } wiz.buttons.push(b); paint(); } }, '+ Add ' + (wiz.style === 'menu' ? 'option' : 'button')) : null);
     }
@@ -180,15 +180,21 @@
       return box;
     }
     function stepQuestions() {
-      const need = wiz.buttons.filter((b) => b.form || isApplyKind());
-      if (!need.length) return h('p', { class: 'muted' }, 'No questions are asked. Turn on "Ask a form first?" for a button in step 3 if you want some.');
+      const need = wiz.buttons;
+      if (!need.length) return h('p', { class: 'muted' }, 'Add a button in step 3 first.');
       if (tab >= need.length) tab = 0;
       const b = need[tab];
       const a = wiz.apply;
       return h('div', {},
         need.length > 1 ? h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px' }, ...need.map((x, i) => h('button', { type: 'button', class: 'btn sm' + (i === tab ? '' : ' ghost'), onclick: () => { tab = i; paint(); } }, x.label || 'Button'))) : null,
         isApplyKind() ? field('What are people applying for?', text(b.what, (v) => { b.what = v; }, { maxlength: 100, placeholder: 'Moderator' })) : null,
-        qEditor(b, () => {}),
+        isApplyKind() ? null : toggle('Ask a form before opening "' + (b.label || 'this ticket') + '"', b.form, (v) => {
+          b.form = v;
+          if (v && !b.questions.length) b.questions = [blankQ()];
+          if (v && !/\{form\./.test(b.welcome || wiz.welcome || '')) b.welcome = ((b.welcome || wiz.welcome || '') + '\n\n{form.all}').slice(0, 1000);
+          paint();
+        }, 'Members answer in a pop-up. Staff see the answers wherever you put {form.all} or {form.q1} in the welcome message (step 4).'),
+        (isApplyKind() || b.form) ? qEditor(b, () => {}) : h('p', { class: 'muted' }, 'No form for this button. Members open the ticket straight away.'),
         isApplyKind() ? h('div', {},
           h('div', { class: 'tt-grid' },
             field('Applications per person', num(a.max_per_person, 1, 10, (v) => { a.max_per_person = v; })),
