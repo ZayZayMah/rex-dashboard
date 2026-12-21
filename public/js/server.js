@@ -52,6 +52,7 @@
       case 'tickettypes': return v.map((t) => t.label).join(', ');
       case 'ticketpanels': return (v || []).length + ' extra panel(s)';
       case 'tpanels': return (v || []).length + ' ticket panel(s)';
+      case 'appealcfg': return v && v.enabled === false ? 'Off' : 'On';
       case 'applyforms': return (v || []).length + ' form(s)';
       case 'channels': return (v || []).length + ' channel(s)';
       case 'levelroles': return (v || []).length + ' reward(s)';
@@ -431,6 +432,7 @@
       case 'tags': return tagControl(spec, locked);
       case 'tickettypes': return ticketTypes(spec, locked);
       case 'tpanels': return window.rexTicketPanels.control({ spec, locked, draft, set, guild, gid, tierOn, dirtyKeys });
+      case 'appealcfg': return window.rexAppealCfg.control({ spec, locked, draft, set, guild });
       case 'ticketpanels': return ticketPanels(spec, locked);
       case 'applyforms': return applyForms(spec, locked);
       case 'roles': return rolesControl(spec, locked);
@@ -486,7 +488,7 @@
   }
   function settingRow(spec, sectionLock) {
     const reason = sectionLock || lockReason(spec), locked = !!reason;
-    const wide = spec.type === 'tpanels' || spec.type === 'tickettypes' || spec.type === 'ticketpanels' || spec.type === 'applyforms' || spec.type === 'card' || spec.type === 'channels' || spec.type === 'levelroles' || spec.type === 'roles' || (spec.type === 'text' && spec.multiline) || spec.key === 'ai_automod.setup_done';
+    const wide = spec.type === 'tpanels' || spec.type === 'appealcfg' || spec.type === 'tickettypes' || spec.type === 'ticketpanels' || spec.type === 'applyforms' || spec.type === 'card' || spec.type === 'channels' || spec.type === 'levelroles' || spec.type === 'roles' || (spec.type === 'text' && spec.multiline) || spec.key === 'ai_automod.setup_done';
     return h('div', { class: 'set-row' + (locked ? ' locked' : '') + (wide ? ' wide' : '') },
       h('div', {}, h('label', { class: 'name', for: 'f-' + spec.key }, nameLine(spec, sectionLock)), h('div', { class: 'desc' }, spec.description),
         hintFor(spec) ? h('div', { class: 'hint' }, hintFor(spec)) : null,
