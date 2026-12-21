@@ -11,7 +11,7 @@ import secrets
 SNOWFLAKE = re.compile(r"^\d{15,25}$")
 CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 TIERS = ("free", "premium", "priority", "ultra")
-TYPES = ("toggle", "text", "url", "number", "select", "channel", "role", "user", "tags", "tickettypes", "ticketpanels", "tpanels", "applyforms", "roles", "builder", "card", "channels", "levelroles", "creators")
+TYPES = ("toggle", "text", "url", "number", "select", "channel", "role", "user", "tags", "tickettypes", "ticketpanels", "tpanels", "appealcfg", "applyforms", "roles", "builder", "card", "channels", "levelroles", "creators")
 TEXT_KINDS = ("text", "announcement")
 
 
@@ -229,6 +229,20 @@ def validate_value(spec, raw, guild):
                         "questions": [q for q in qs if q][:5]})
         return out
 
+    if kind == "appealcfg":
+        c = raw if isinstance(raw, dict) else {}
+        chan_ids = {x["id"] for x in guild.get("channels", [])}
+        role_ids = {r["id"] for r in guild.get("roles", [])}
+        pick = lambda v, ids: v if isinstance(v, str) and v in ids else ""
+        num = lambda v, lo, hi, d: v if isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi else d
+        ty = c.get("types") if isinstance(c.get("types"), dict) else {}
+        ou = c.get("outside") if isinstance(c.get("outside"), dict) else {}
+        where = c.get("where") if c.get("where") in ("channel", "thread", "message") else "channel"
+        return {"enabled": bool(c.get("enabled", True)), "types": {k: bool(ty.get(k)) for k in ("ban", "timeout", "kick", "warn")}, "where": where,
+                "channel_id": pick(c.get("channel_id"), chan_ids), "category_id": pick(c.get("category_id"), chan_ids),
+                "name_tpl": clean_str(c.get("name_tpl"), 100) or "appeal-{username}", "staff_role_id": pick(c.get("staff_role_id"), role_ids),
+                "limit": num(c.get("limit"), 0, 20, 3), "cooldown_hours": num(c.get("cooldown_hours"), 0, 720, 24),
+                "outside": {k: bool(ou.get(k, True)) for k in ("on", "ban", "kick", "timeout", "dm")}}
     if kind == "tpanels":
         if not isinstance(raw, list) or len(raw) > int(spec.get("maxitems", 24)):
             raise ValueError(f"{label}: too many panels or invalid data.")
@@ -261,18 +275,21 @@ def validate_value(spec, raw, guild):
                     raise ValueError(f"{label}: two buttons are called '{bl}'.")
                 seen.add(bl.lower())
                 qs = []
-                for q in (b.get("questions") or [])[:10]:
+                apply_kind = kind in ("apply_dm", "apply_web")
+                for q in (b.get("questions") or [])[: (25 if apply_kind else 5)]:
                     if not isinstance(q, dict):
                         continue
                     qt = clean_str(q.get("q"), 300)
                     if not qt:
                         continue
-                    k = q.get("kind") if q.get("kind") in ("short", "long", "choice") else "short"
-                    opts = [clean_str(o, 80) for o in (q.get("options") or [])[:10] if isinstance(o, str)]
+                    allowed = ("short", "long", "choice") if apply_kind else ("short", "long", "choice", "radio", "multi", "yesno", "user", "role", "channel", "mention", "file")
+                    k = q.get("kind") if q.get("kind") in allowed else "short"
+                    cap_o = 25 if k == "choice" else 10
+                    opts = [clean_str(o, 80) for o in (q.get("options") or [])[:cap_o] if isinstance(o, str)]
                     opts = [o for o in opts if o]
-                    if k == "choice" and len(opts) < 2:
-                        k = "short"
-                    qs.append({"q": qt, "kind": k, "required": flag(q.get("required", True)), "options": opts if k == "choice" else []})
+                    if k in ("choice", "radio", "multi") and len(opts) < 2:
+                        raise ValueError(f"{label}: the question '{qt[:30]}' needs at least 2 options.")
+                    qs.append({"q": qt, "kind": k, "required": flag(q.get("required", True)), "options": opts if k in ("choice", "radio", "multi") else []})
                 form = flag(b.get("form")) or kind in ("apply_dm", "apply_web")
                 if kind in ("apply_dm", "apply_web") and not qs:
                     raise ValueError(f"{label}: add at least one question to '{bl}'.")
@@ -296,9 +313,10 @@ def validate_value(spec, raw, guild):
                         "buttons": btns,
                         "extras": {"dm_owner": flag(ex.get("dm_owner")), "rating": flag(ex.get("rating", True)), "close_reason": flag(ex.get("close_reason", True)),
                                    "transcript": flag(ex.get("transcript")), "reopen": flag(ex.get("reopen")), "autoclose_hours": small(ex.get("autoclose_hours"), 0, 720, 0),
-                                   "warn_hours": small(ex.get("warn_hours"), 0, 720, 0), "log_channel_id": pick(ex.get("log_channel_id"), chan_ids)},
+                                   "warn_hours": small(ex.get("warn_hours"), 0, 720, 0)},
                         "apply": {"max_per_person": small(ap.get("max_per_person"), 1, 10, 1), "cooldown_hours": small(ap.get("cooldown_hours"), 0, 720, 24),
-                                  "accept_role": pick(ap.get("accept_role"), role_ids)}})
+                                  "accept_role": pick(ap.get("accept_role"), role_ids),
+                                  "accept_message": clean_str(ap.get("accept_message"), 1000), "deny_message": clean_str(ap.get("deny_message"), 1000)}})
         if len(json.dumps(out, separators=(",", ":"))) > 200000:
             raise ValueError(f"{label} is too large.")
         return out

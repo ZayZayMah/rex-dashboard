@@ -11,17 +11,20 @@
     ['modmail', 'Modmail (DM ticket)', 'The member talks to staff through DMs with Rex. Staff reply in a private channel.'],
   ];
   const KIND_NAME = Object.fromEntries(KINDS.map((k) => [k[0], k[1]]));
-  const STEPS = ['Type', 'Panel', 'Welcome', 'Questions', 'Extras'];
+  const STEPS = ['Type', 'Panel', 'Buttons', 'Welcome', 'Questions', 'Extras'];
   const VARS = '{type} {username} {user} {number} {date} {server}';
   const COLORS = [['primary', 'Blue'], ['success', 'Green'], ['danger', 'Red'], ['secondary', 'Grey']];
   const SAMPLE = { type: 'billing', username: 'zay', user: 'Zay', number: '0042', date: 'today', server: 'My Server' };
 
+  const QKINDS = [['short', 'Short answer'], ['long', 'Long answer'], ['choice', 'Dropdown (pick one)'], ['radio', 'Pick one (buttons)'], ['multi', 'Pick several (checkboxes)'], ['yesno', 'Yes / No'], ['user', 'Pick a person'], ['role', 'Pick a role'], ['channel', 'Pick a channel'], ['mention', 'Pick a person or role'], ['file', 'Upload a file']];
+  const APPLY_QKINDS = QKINDS.slice(0, 3);
+  const OPT_KINDS = ['choice', 'radio', 'multi'];
   const blankQ = () => ({ q: '', kind: 'short', required: true, options: [] });
   const blankBtn = (n) => ({ id: '', label: n || 'Open a ticket', emoji: '', color: 'primary', form: false, questions: [], welcome: '', name_tpl: '', desc_tpl: '', category_id: '', staff_role_id: '', ping_role_id: '', max_open: 1, what: '' });
   const blankPanel = () => ({ id: '', name: '', kind: 'channel', style: 'buttons', channel_id: '', title: 'Support Tickets', description: 'Click a button below to open a private ticket.', color: '', banner: '',
     welcome: 'Welcome {user}! Tell us how we can help.', name_tpl: '{type}-ticket-{username}', desc_tpl: '{type} ticket for {user}',
-    buttons: [blankBtn()], extras: { dm_owner: false, autoclose_hours: 0, warn_hours: 0, rating: true, transcript: false, log_channel_id: '', reopen: false, close_reason: true, max_open: 1 },
-    apply: { max_per_person: 1, cooldown_hours: 24, accept_role: '' } });
+    buttons: [blankBtn()], extras: { dm_owner: false, autoclose_hours: 0, warn_hours: 0, rating: true, transcript: false, reopen: false, close_reason: true },
+    apply: { max_per_person: 1, cooldown_hours: 24, accept_role: '', accept_message: '', deny_message: '' } });
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const fillName = (tpl, type, user) => String(tpl || '').replace(/\{(type|button|menu)\}/g, type || 'type').replace(/\{username\}/g, user || SAMPLE.username).replace(/\{user\}/g, SAMPLE.user)
     .replace(/\{number\}/g, SAMPLE.number).replace(/\{date\}/g, SAMPLE.date).replace(/\{server\}/g, SAMPLE.server);
@@ -100,6 +103,11 @@
           field('Colour (#RRGGBB)', text(wiz.color, (v) => { wiz.color = v; }, { maxlength: 7, placeholder: '#5865F2' })),
           field('Banner image link (optional)', text(wiz.banner, (v) => { wiz.banner = v; }, { maxlength: 300, placeholder: 'https://' }))),
         field('Embed description', area(wiz.description, (v) => { wiz.description = v; }, 3, 1000)),
+        wiz.kind === 'channel' ? field('Category tickets open in', chanSel(cats, wiz.category_id, (v) => { wiz.category_id = v; }, 'Rex decides'), 'Each panel has its own category.') : null);
+    }
+    function stepButtons() {
+      const isApply = wiz.kind.startsWith('apply');
+      return h('div', {},
         h('h4', {}, wiz.style === 'menu' ? 'Menu options' : 'Buttons'),
         ...wiz.buttons.map((b, i) => h('div', { class: 'tt', style: 'padding:10px' },
           h('div', { class: 'tt-grid' },
@@ -116,62 +124,96 @@
       const t = tabs[tab][1], o = t || wiz, dflt = !t;
       const ph = (k) => (dflt ? '' : wiz[k]);
       const nm = fillName(o.name_tpl || wiz.name_tpl, slug(t ? t.label : 'type'));
+      const qs = (t && t.form && !isApplyKind() ? t.questions : []).filter((q) => q.q.trim());
+      const warnBox = h('div', { role: 'alert' });
+      const welcomeArea = area(o.welcome, (v) => { o.welcome = v; refreshWarn(); }, 4, 1000);
+      const refreshWarn = () => {
+        const txt = (o.welcome || wiz.welcome || '');
+        const all = /\{form\.all\}/.test(txt);
+        warnBox.replaceChildren(...qs.map((q, i) => (all || txt.includes('{form.q' + (i + 1) + '}') ? null : h('p', { style: 'color:#ff6b6b;margin:4px 0' }, "You haven't added the reply for q" + (i + 1) + ' yet (' + q.q.slice(0, 40) + ')'))).filter(Boolean));
+      };
+      const addVar = (v) => { welcomeArea.value = (welcomeArea.value + (welcomeArea.value && !/\s$/.test(welcomeArea.value) ? ' ' : '') + v).slice(0, 1000); o.welcome = welcomeArea.value; refreshWarn(); };
+      const chipRow = qs.length ? h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin:6px 0' }, h('span', { class: 'muted small' }, 'Add answers:'),
+        h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => addVar('{form.all}') }, 'All answers'),
+        ...qs.map((q, i) => h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => addVar('{form.q' + (i + 1) + '}') }, 'q' + (i + 1)))) : null;
+      refreshWarn();
       return h('div', {},
         h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px' }, ...tabs.map((x, i) => h('button', { type: 'button', class: 'btn sm' + (i === tab ? '' : ' ghost'), onclick: () => { tab = i; paint(); } }, x[0]))),
         dflt ? null : h('p', { class: 'muted small' }, 'Leave a box empty to use the default.'),
-        field('Welcome message', area(o.welcome, (v) => { o.welcome = v; }, 4, 1000), VARS.replace('{number} ', '{number} ')),
+        field('Welcome message', welcomeArea, 'Variables: ' + VARS),
+        warnBox,
+        chipRow,
         wiz.kind === 'modmail' || wiz.kind.startsWith('apply') ? null : h('div', {},
           h('div', { class: 'tt-grid' },
             field('Channel name', text(o.name_tpl, (v) => { o.name_tpl = v; paint(); }, { maxlength: 100, placeholder: dflt ? '' : wiz.name_tpl }), 'Spaces turn into "-". Example: ' + (slug(nm) || '...')),
             field('Channel description', text(o.desc_tpl, (v) => { o.desc_tpl = v; }, { maxlength: 300, placeholder: dflt ? '' : wiz.desc_tpl }), 'Variables: ' + VARS)),
-          wiz.kind === 'channel' ? field('Category', chanSel(cats, dflt ? wiz.category_id : o.category_id, (v) => { o.category_id = v; }, dflt ? 'Rex decides' : 'Default')) : null),
+          null),
         h('div', { class: 'tt-grid' },
           field('Staff role', roleSel(o.staff_role_id, (v) => { o.staff_role_id = v; }, dflt ? 'The ticket staff role' : 'Default')),
           field('Ping role when it opens', roleSel(o.ping_role_id, (v) => { o.ping_role_id = v; }, 'No ping')),
           dflt ? null : field('Max open per person', num(o.max_open || 1, 1, 5, (v) => { o.max_open = v; }))));
     }
-    function qEditor(b) {
-      return h('div', {}, ...b.questions.map((q, qi) => h('div', { class: 'tt', style: 'padding:10px' },
-        h('div', { style: 'display:flex;gap:6px' }, text(q.q, (v) => { q.q = v; }, { maxlength: 300, placeholder: 'Question ' + (qi + 1) }),
-          h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => { b.questions.splice(qi, 1); paint(); } }, 'Remove')),
-        h('div', { class: 'tt-grid', style: 'margin-top:8px' },
-          field('Answer type', sel([['short', 'Short answer'], ['long', 'Long answer'], ['choice', 'Multiple choice']], q.kind, (v) => { q.kind = v; if (v === 'choice' && q.options.length < 2) q.options = ['', '']; paint(); })),
-          field('Required?', sel([['1', 'Required'], ['0', 'Optional']], q.required ? '1' : '0', (v) => { q.required = v === '1'; }))),
-        q.kind === 'choice' ? field('Options (one per line, up to 10)', area((q.options || []).join('\n'), (v) => { q.options = v.split('\n').slice(0, 10); }, 3, 600)) : null)),
-        b.questions.length < 10 ? h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => { b.questions.push(blankQ()); paint(); } }, '+ Add a question') : null);
+    const isApplyKind = () => wiz.kind.startsWith('apply');
+    const qMax = () => (isApplyKind() ? 25 : 5);
+    function qEditor(b, onChange) {
+      const kinds = isApplyKind() ? APPLY_QKINDS : QKINDS;
+      const box = h('div', {});
+      const draw = () => {
+        const kids = b.questions.map((q, qi) => {
+          if (!kinds.some((k) => k[0] === q.kind)) q.kind = 'short';
+          const move = (d) => { const j = qi + d; if (j < 0 || j >= b.questions.length) return; [b.questions[qi], b.questions[j]] = [b.questions[j], b.questions[qi]]; draw(); onChange(); };
+          return h('div', { class: 'tt', style: 'padding:12px;margin:8px 0' },
+            h('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:8px' },
+              h('b', {}, 'Q' + (qi + 1)), h('code', { class: 'muted small' }, isApplyKind() ? '' : '{form.q' + (qi + 1) + '}'), h('span', { style: 'flex:1' }),
+              h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, 'aria-label': 'Move up', onclick: () => move(-1) }, '↑'),
+              h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, 'aria-label': 'Move down', onclick: () => move(1) }, '↓'),
+              h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => { b.questions.splice(qi, 1); draw(); onChange(); } }, 'Remove')),
+            h('input', { type: 'text', style: 'width:100%', maxlength: 300, placeholder: 'Type the question', value: q.q, disabled: dis, oninput: (e) => { q.q = e.target.value; } }),
+            h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:8px' },
+              sel(kinds, q.kind, (v) => { q.kind = v; if (OPT_KINDS.includes(v) && (q.options || []).length < 2) q.options = ['', '']; draw(); onChange(); }),
+              q.kind === 'yesno' ? null : sel([['1', 'Required'], ['0', 'Optional']], q.required ? '1' : '0', (v) => { q.required = v === '1'; })),
+            OPT_KINDS.includes(q.kind) ? field('Options, one per line (2 to ' + (q.kind === 'choice' ? 25 : 10) + ')', area((q.options || []).join('\n'), (v) => { q.options = v.split('\n').slice(0, q.kind === 'choice' ? 25 : 10); }, 3, 1200)) : null);
+        });
+        box.replaceChildren(...kids, ...(b.questions.length < qMax() ? [h('button', { type: 'button', class: 'btn ghost sm', disabled: dis, onclick: () => { b.questions.push(blankQ()); draw(); onChange(); } }, '+ Add a question')] : [h('p', { class: 'muted small' }, 'Discord forms hold up to ' + qMax() + ' questions.')]));
+      };
+      draw();
+      return box;
     }
     function stepQuestions() {
-      const need = wiz.buttons.filter((b) => b.form || wiz.kind.startsWith('apply'));
-      if (!need.length) return h('p', { class: 'muted' }, 'No questions are asked. Turn on "Ask a form first?" for a button in step 2 if you want some.');
+      const need = wiz.buttons.filter((b) => b.form || isApplyKind());
+      if (!need.length) return h('p', { class: 'muted' }, 'No questions are asked. Turn on "Ask a form first?" for a button in step 3 if you want some.');
       if (tab >= need.length) tab = 0;
       const b = need[tab];
       const a = wiz.apply;
       return h('div', {},
         need.length > 1 ? h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px' }, ...need.map((x, i) => h('button', { type: 'button', class: 'btn sm' + (i === tab ? '' : ' ghost'), onclick: () => { tab = i; paint(); } }, x.label || 'Button'))) : null,
-        wiz.kind.startsWith('apply') ? field('What are people applying for?', text(b.what, (v) => { b.what = v; }, { maxlength: 100, placeholder: 'Moderator' })) : null,
-        qEditor(b),
-        wiz.kind.startsWith('apply') ? h('div', { class: 'tt-grid' },
-          field('Applications per person', num(a.max_per_person, 1, 10, (v) => { a.max_per_person = v; })),
-          field('Hours between applications', num(a.cooldown_hours, 0, 720, (v) => { a.cooldown_hours = v; })),
-          field('Role given when accepted', roleSel(a.accept_role, (v) => { a.accept_role = v; }, 'None'))) : null);
+        isApplyKind() ? field('What are people applying for?', text(b.what, (v) => { b.what = v; }, { maxlength: 100, placeholder: 'Moderator' })) : null,
+        qEditor(b, () => {}),
+        isApplyKind() ? h('div', {},
+          h('div', { class: 'tt-grid' },
+            field('Applications per person', num(a.max_per_person, 1, 10, (v) => { a.max_per_person = v; })),
+            field('Hours between applications', num(a.cooldown_hours, 0, 720, (v) => { a.cooldown_hours = v; })),
+            field('Role given when accepted', roleSel(a.accept_role, (v) => { a.accept_role = v; }, 'None'))),
+          field('Message sent when accepted', area(a.accept_message, (v) => { a.accept_message = v; }, 3, 1000)),
+          field('Message sent when denied', area(a.deny_message, (v) => { a.deny_message = v; }, 3, 1000))) : null);
     }
     function stepExtras() {
       const x = wiz.extras;
+      if (isApplyKind()) return h('p', { class: 'muted' }, 'Applications arrive in the application review channel set at the top of this tab, with Reply / Accept / Deny buttons. Nothing else to set here.');
       return h('div', {},
         toggle('DM the ticket owner when it closes', x.dm_owner, (v) => { x.dm_owner = v; }),
         toggle('Ask for a rating when it closes', x.rating, (v) => { x.rating = v; }),
         toggle('Ask staff for a close reason (shown to the member)', x.close_reason, (v) => { x.close_reason = v; }),
-        toggle('Send a transcript when it closes', x.transcript, (v) => { x.transcript = v; paint(); }, 'To the log channel and, if DMs are on, the ticket owner.'),
+        toggle('Send a transcript when it closes', x.transcript, (v) => { x.transcript = v; }, 'Sent to the server log channel (Logs & Reports tab) and to the ticket owner if DMs are on.'),
         h('div', { class: 'tt-grid' },
           field('Close after no messages for (hours, 0 = never)', num(x.autoclose_hours, 0, 720, (v) => { x.autoclose_hours = v; })),
-          field('Warn this many hours before (0 = no warning)', num(x.warn_hours, 0, 720, (v) => { x.warn_hours = v; })),
-          field('Log channel', chanSel(texts, x.log_channel_id, (v) => { x.log_channel_id = v; }, 'Server log channel'))),
+          field('Warn this many hours before (0 = no warning)', num(x.warn_hours, 0, 720, (v) => { x.warn_hours = v; }))),
         wiz.kind === 'modmail' ? null : toggle('Show a "Reopen" button on closed tickets', x.reopen, (v) => { x.reopen = v; }));
     }
 
     function paint() {
       if (!wiz) return cardList();
-      const body = [stepType, stepPanel, stepWelcome, stepQuestions, stepExtras][step]();
+      const body = [stepType, stepPanel, stepButtons, stepWelcome, stepQuestions, stepExtras][step]();
       const last = step === STEPS.length - 1;
       show(
         h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px' }, ...STEPS.map((s, i) => h('span', { class: 'tag', style: 'padding:4px 10px;border-radius:99px;' + (i === step ? 'background:var(--accent,#2f8cff);color:#fff' : 'opacity:.7') }, (i + 1) + ' ' + s))),
@@ -180,7 +222,7 @@
         h('div', { style: 'display:flex;gap:8px;margin-top:14px;flex-wrap:wrap' },
           h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { if (step === 0) { wiz = null; err = ''; cardList(); } else { step--; tab = 0; err = ''; paint(); } } }, step === 0 ? 'Cancel' : 'Back'),
           h('button', { type: 'button', class: 'btn sm', disabled: dis, onclick: () => {
-            if (step === 1 || last) { err = validate(); if (err) { paint(); return; } }
+            if (step === 2 || last) { err = validate(); if (err) { paint(); return; } }
             if (!last) { step++; tab = 0; err = ''; paint(); return; }
             commit(); wiz = null; cardList();
           } }, last ? (idx >= 0 ? 'Save panel' : 'Add panel') : 'Next')));
