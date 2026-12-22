@@ -608,6 +608,27 @@ class Default(WorkerEntrypoint):
     def is_owner(self, session):
         return session["user"]["id"] in self.owner_ids()
 
+    async def invite_page(self, url):
+        """Short link for ads: /invite. Link previews (Discord, social apps) read the tags and show the card; people are sent on to Discord."""
+        await self.get_site()
+        origin = self.main_origin(url)
+        go = self.invite_url() or (origin + "/")
+        e = _html.escape
+        title = "Add Rex to your Discord server"
+        desc = "Moderation, tickets, levels, economy, giveaways, security and AI, all in one bot. Smart. Helpful. Always here."
+        img = origin + "/img/og-invite.png"
+        body = (
+            '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<title>{e(title)}</title><meta name="description" content="{e(desc)}">'
+            f'<meta property="og:type" content="website"><meta property="og:site_name" content="Rex"><meta property="og:title" content="{e(title)}">'
+            f'<meta property="og:description" content="{e(desc)}"><meta property="og:url" content="{e(origin)}/invite">'
+            f'<meta property="og:image" content="{e(img)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">'
+            f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{e(title)}"><meta name="twitter:description" content="{e(desc)}"><meta name="twitter:image" content="{e(img)}">'
+            f'<meta http-equiv="refresh" content="0;url={e(go)}"><style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#050912;color:#cfe0ff;font:16px system-ui,sans-serif}}a{{color:#3d9bff}}</style></head>'
+            f'<body><p>Taking you to Discord… <a href="{e(go)}">Tap here if nothing happens</a></p><script>location.replace({json.dumps(go)})</script></body></html>'
+        )
+        return Response(body, status=200, headers={"Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=300"})
+
     def invite_url(self, guild_id=None):
         client_id = self.cfg("DISCORD_CLIENT_ID")
         if not client_id:
@@ -683,6 +704,8 @@ class Default(WorkerEntrypoint):
             text = await res.text()
             text = text.replace(STATIC_ORIGIN, self.main_origin(url))
             return Response(text, status=200, headers={"Content-Type": "application/xml; charset=utf-8" if path.endswith("xml") else "text/plain; charset=utf-8", "Cache-Control": "public, max-age=300"})
+        if path in ("/invite", "/add") and method == "GET":
+            return await self.invite_page(url)
         if path == "/auth/login" and method == "GET":
             return await self.auth_login(url)
         if path == "/auth/callback" and method == "GET":
