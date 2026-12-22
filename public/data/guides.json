@@ -206,11 +206,6 @@
   "summary": "Create a two-option poll.",
   "example": "/polls message1:Pizza message2:Burgers"
  },
- "vote": {
-  "category": "games",
-  "summary": "Create a quick yes/no vote.",
-  "example": "/vote question:Movie night on Friday?"
- },
  "rps": {
   "category": "games",
   "summary": "Play rock paper scissors against another member.",

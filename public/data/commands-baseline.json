@@ -400,7 +400,7 @@
   },
   {
    "name": "fun arcade guess",
-   "description": "Guess Rex\u2019s hidden number from 1 to 100.",
+   "description": "Guess Rex’s hidden number from 1 to 100.",
    "params": [],
    "access": "everyone",
    "requires": [],
@@ -891,14 +891,6 @@
     }
    ],
    "access": "everyone",
-   "requires": [],
-   "scope": "global"
-  },
-  {
-   "name": "levels",
-   "description": "Show the XP leaderboard",
-   "params": [],
-   "access": "staff",
    "requires": [],
    "scope": "global"
   },
@@ -1783,7 +1775,7 @@
      "type": "string",
      "choices": [
       {
-       "name": "Quick Setup \u2014 create a simple ticket panel",
+       "name": "Quick Setup — create a simple ticket panel",
        "value": "quick-setup"
       },
       {
@@ -2444,24 +2436,6 @@
    "scope": "global"
   },
   {
-   "name": "vote",
-   "description": "Create a quick yes/no vote",
-   "params": [
-    {
-     "name": "question",
-     "description": "What should people vote on?",
-     "required": true,
-     "type": "string",
-     "choices": [],
-     "min": null,
-     "max": null
-    }
-   ],
-   "access": "everyone",
-   "requires": [],
-   "scope": "global"
-  },
-  {
    "name": "warn",
    "description": "Warn a member",
    "params": [
@@ -2496,24 +2470,6 @@
      "name": "user",
      "description": "Member",
      "required": true,
-     "type": "user",
-     "choices": [],
-     "min": null,
-     "max": null
-    }
-   ],
-   "access": "staff",
-   "requires": [],
-   "scope": "global"
-  },
-  {
-   "name": "xp",
-   "description": "Show your XP and level",
-   "params": [
-    {
-     "name": "user",
-     "description": "Member to check",
-     "required": false,
      "type": "user",
      "choices": [],
      "min": null,
