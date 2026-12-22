@@ -2379,14 +2379,19 @@ class Default(WorkerEntrypoint):
             if not SNOWFLAKE.match(gid):
                 raise HttpError(400, "bad_request", "Bad guild id.")
             index = await self.store.get("bot:guilds") or {}
+            emailed = False
             if gid in index:
                 left = index[gid]
                 del index[gid]
                 await self.store.put("bot:guilds", index)
                 if left.get("oi"):
-                    await features.fire(self, "bot_leaves_server", str(left["oi"]), urlparse(request.url), {"server": left.get("n", "")})
+                    try:
+                        await features.ensure_left_template(self)
+                    except Exception:
+                        pass
+                    emailed = await features.fire(self, "bot_leaves_server", str(left["oi"]), urlparse(request.url), {"server": left.get("n", ""), "invite_url": self.invite_url() or ""})
             await self.store.delete("guild:" + gid)
-            return json_response({"ok": True})
+            return json_response({"ok": True, "emailed": bool(emailed)})
         if tail[:1] == ["advent"]:
             return await advent.bot_route(self, request, tail[1:], method)
         if tail[:1] == ["boost"] and tail[1:2] in (["txn"], ["ack"]):
