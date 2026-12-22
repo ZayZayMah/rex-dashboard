@@ -955,6 +955,55 @@ async def ensure_left_template(w):
 
 
 
+def _confirm_design():
+    def T(i, y, h, text, size=15, bold=False, color="", align="left", x=40, wd=520):
+        return {"id": i, "t": "text", "d": {"x": x, "y": y, "w": wd, "h": h}, "text": text, "size": size, "bold": bold, "color": color, "align": align}
+    return {"v": 1, "w": 600, "bg": "#050a14", "page": "#0a1222", "color": "#eaf1ff", "link": "#5aa9ff", "radius": 22, "outer": 20, "dark": "off",
+            "pre": "Your Rex confirmation code is {confirm_code}.", "font": "arial", "els": [
+        {"id": "logo", "t": "image", "d": {"x": 250, "y": 32, "w": 100, "h": 100}, "src": "{logo_url}", "alt": "Rex", "fit": "auto"},
+        T("h1", 148, 44, "Confirm it's you", 26, True, "#ffffff", "center"),
+        T("sub", 198, 44, "{reason}", 16, False, "#9fb2d4", "center"),
+        {"id": "card1", "t": "rect", "d": {"x": 40, "y": 258, "w": 520, "h": 150}, "bg": "#101b33", "radius": 16},
+        T("k1", 276, 24, "Your code", 12, True, "#5aa9ff", "left", 64, 470),
+        T("code", 304, 60, "{confirm_code}", 40, True, "#ffffff", "center", 64, 470),
+        T("exp", 372, 26, "Works for {expiry}. Don't share it with anyone.", 13, False, "#9fb2d4", "center", 64, 470),
+        T("note", 430, 70, "If you didn't ask for this, ignore this email and change your owner code. Nothing happens unless the code is entered.", 14, False, "#d8e4ff", "left", 40, 520),
+        T("foot", 520, 40, "[Email preferences]({unsubscribe_link})", 12, False, "#6f819f", "center")]}
+
+
+async def ensure_confirm_template(w):
+    """Default 'confirmation code' email for the bot status page. Left alone once created or if the owner has their own."""
+    if await w.store.get("email:tpl:bot_confirm") is not None:
+        return
+    idx = await w.store.get("email:tpls") or []
+    if len(idx) >= MAX_TPLS or any(t.get("send_when") == "bot_confirm" for t in idx):
+        return
+    tpl = {"id": "bot_confirm", "name": "Bot status page code", "subject": "Your Rex confirmation code: {confirm_code}", "design": _mail.clean_design(_confirm_design()), "send_to": "essential",
+           "send_when": "bot_confirm", "when_at": "now", "at_time": "09:00", "enabled": True, "updated": H("now")(), "sent": 0}
+    await w.store.put("email:tpl:bot_confirm", tpl)
+    idx.insert(0, _tpl_row(tpl))
+    await w.store.put("email:tpls", idx)
+
+
+async def ownermail_route(w, url, body):
+    """/api/bot/ownermail: emails an owner the 6-digit code the bot status page needs before it downloads or deletes a past server's data."""
+    jr = H("json_response")
+    if not isinstance(body, dict):
+        raise H("HttpError")(400, "bad_request", "Expected an object.")
+    uid = str(body.get("uid") or "")
+    code = re.sub(r"\D", "", str(body.get("code") or ""))[:6]
+    action = "delete" if body.get("action") == "delete" else "download"
+    server = H("clean_str")(body.get("server"), 100)
+    if uid not in w.owner_ids() or len(code) != 6:
+        raise H("HttpError")(400, "bad_request", "Bad request.")
+    if H("rate_limited")("om:" + uid, 5, 3600):
+        raise H("HttpError")(429, "slow_down", "Too many codes.")
+    await ensure_confirm_template(w)
+    reason = ("Use this code to delete the saved data of %s." if action == "delete" else "Use this code to download the saved data of %s.") % (server or "a past server")
+    sent = await fire(w, "bot_confirm", uid, url, {"confirm_code": code, "server": server, "reason": reason, "expiry": "10 minutes"}, force=True)
+    return jr({"ok": True, "emailed": bool(sent)})
+
+
 async def ensure_boost_template(w, kind="receipt"):
     """Creates the default boost email once. After that, the owner's edits (or turning it off) are left alone."""
     tid = "boost_" + kind
@@ -1300,6 +1349,7 @@ EVENTS = {
     "data_removed": "When someone removes all their data",
     "bot_joins_server": "When Rex is added to a server they own",
     "bot_leaves_server": "When Rex is removed from a server they own",
+    "bot_confirm": "When an owner confirms a data download or delete on the bot status page",
     "joins_support": "When someone joins the Rex support server",
     "code_redeemed": "When someone redeems a premium code",
     "support_closed": "When a support chat is closed",
@@ -1340,7 +1390,7 @@ def _vars(w, origin, key, name, extra=None):
     v = {"name": name or "there", "dashboard_url": origin + "/dashboard", "site_url": origin, "unsubscribe_url": _unsub_url(w, origin, key) if key else "#",
          "unsubscribe_link": _prefs_url(w, origin, key) if key else origin + "/", "logo_url": origin + "/img/rex-logo.png", "support_url": origin + "/support",
          "date": time.strftime("%B %d, %Y", time.gmtime()), "server": "", "code": "", "reason": "", "expiry": "", "changes": "",
-         "boost_tier": "", "boost_count": "", "boost_txn": "", "boost_date": "", "boost_expires": "", "boost_server": "", "boost_user": "", "boost_status": "", "tier": "", "boost_days": "", "invite_url": ""}
+         "boost_tier": "", "boost_count": "", "boost_txn": "", "boost_date": "", "boost_expires": "", "boost_server": "", "boost_user": "", "boost_status": "", "tier": "", "boost_days": "", "invite_url": "", "confirm_code": ""}
     v.update(extra or {})
     return v
 

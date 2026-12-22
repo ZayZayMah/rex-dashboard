@@ -2369,6 +2369,18 @@ class Default(WorkerEntrypoint):
                 raise HttpError(400, "bad_request", "Bad owner code.")
             await self.store.put("ogate:" + uid, {"salt": salt, "hash": digest, "t": now()})
             return json_response({"ok": True})
+        if tail == ["ownercheck"] and method == "POST":
+            # The bot's status page asks the website whether an owner ID + code pair is right (the code hash only lives here).
+            body = await self.read_json(request, 1024)
+            uid = str((body or {}).get("uid") or "") if isinstance(body, dict) else ""
+            code = str((body or {}).get("code") or "") if isinstance(body, dict) else ""
+            if rate_limited("oc-uid:" + (uid or "any"), 8, 600):
+                raise HttpError(429, "slow_down", "Too many attempts.")
+            rec = await self.store.get("ogate:" + uid) if uid in self.owner_ids() and code and len(code) <= 200 else None
+            ok = bool(rec) and safe_equal(hashlib.sha256((rec["salt"] + code).encode()).hexdigest(), rec["hash"])
+            return json_response({"ok": bool(ok)})
+        if tail == ["ownermail"] and method == "POST":
+            return await features.ownermail_route(self, urlparse(request.url), await self.read_json(request, 2048))
         if tail == ["ownercodes"] and method == "GET":
             have = [u for u in self.owner_ids() if await self.store.get("ogate:" + u)]
             return json_response({"have": have, "owners": sorted(self.owner_ids())})
