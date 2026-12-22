@@ -1,5 +1,5 @@
 title: Terms of Service
-updated: 9 December 2026
+updated: 22 December 2026
 summary: The agreement between you and the Rex team for using Rex.
 ---
 > **Please read carefully.** By adding Rex to a server, signing in to the Dashboard or otherwise using Rex, you agree to these Terms. If you do not agree, do not use Rex.
@@ -57,8 +57,14 @@ To the fullest extent permitted by law, the Service is provided "**as is**" and 
 ## 12. Limitation of liability
 To the fullest extent permitted by law, we are not liable for any indirect, incidental, special, consequential or punitive loss, or for loss of data, profits, revenue, goodwill or community, arising from or related to the Service. Our total liability for any claim relating to the Service is limited to the greater of the amount you paid us for the Service in the 12 months before the claim arose, or zero if you paid nothing. Nothing in these Terms excludes or limits liability that cannot be excluded or limited by law, including for fraud or for death or personal injury caused by negligence, or any consumer rights you have by law.
 
-## 13. Third-party services
-Rex depends on third parties such as Discord and our hosting and email providers. They are governed by their own terms and are outside our control. We are not responsible for their availability or actions.
+## 13. Third-party services, music and AI
+Rex depends on third parties such as Discord and our hosting, email, AI, music and lyrics providers. They are governed by their own terms and are outside our control. We are not responsible for their availability or actions, and a source may change or disappear at any time.
+
+**Music and lyrics.** Rex finds music and lyrics from third-party services and openly licensed collections. We do not own that content. Tracks from sources such as Jamendo, Internet Archive, ccMixter and Openverse come with their own licences (for example Creative Commons), which can require credit or limit commercial use; the link shown with the track leads to the source and its licence. Rex does not play audio from Spotify, Apple Music or Amazon Music. You must not use Rex to record, download or redistribute music, and you are responsible for having the right to play music in your server, especially if the server is public, commercial or streamed.
+
+**Rex AI.** AI replies can be wrong, incomplete or out of date. They are not legal, medical, financial or safety advice. Do not rely on them for important decisions. You can ask for a person to review an AI answer or decision through the [Support page](/support).
+
+**Copyright and content complaints.** If you believe something Rex plays or shows infringes your rights, send the details through the [Support page](/support): who you are, what the work is, where it appears, and that you are the owner or act for the owner. We will look at valid complaints promptly and may remove the content or switch off the source.
 
 ## 14. Indemnity
 To the extent permitted by law, you agree to indemnify us against claims, losses and reasonable costs arising from your breach of these Terms or the Rules, your misuse of the Service, or content you submit, except where caused by our own fault.
