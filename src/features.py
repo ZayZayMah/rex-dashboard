@@ -917,6 +917,44 @@ def _boost_design(kind="receipt"):
         T("foot", 650, 40, "[Unsubscribe]({unsubscribe_link})", 12, False, "#6f819f", "center")]}
 
 
+LEFT_OWNERS = ("1500533136591949926", "1488216696215965956", "1289304415144247399")
+
+
+def _left_design():
+    def T(i, y, h, text, size=15, bold=False, color="", align="left", x=40, wd=520):
+        return {"id": i, "t": "text", "d": {"x": x, "y": y, "w": wd, "h": h}, "text": text, "size": size, "bold": bold, "color": color, "align": align}
+    owners = "\n".join(f"[Message @{n} on Discord](https://discord.com/users/{i})" for n, i in zip(("hauntedscripts", "donuttguys", "zayzaymah"), LEFT_OWNERS))
+    return {"v": 1, "w": 600, "bg": "#050a14", "page": "#0a1222", "color": "#eaf1ff", "link": "#5aa9ff", "radius": 22, "outer": 20, "dark": "off",
+            "pre": "Rex was removed from {server}. Download your data.", "font": "arial", "els": [
+        {"id": "logo", "t": "image", "d": {"x": 250, "y": 32, "w": 100, "h": 100}, "src": "{logo_url}", "alt": "Rex", "fit": "auto"},
+        T("h1", 148, 44, "We're sad to see you go", 26, True, "#ffffff", "center"),
+        T("sub", 198, 44, "Rex was removed from {server}.", 16, False, "#9fb2d4", "center"),
+        {"id": "card1", "t": "rect", "d": {"x": 40, "y": 258, "w": 520, "h": 236}, "bg": "#101b33", "radius": 16},
+        T("k1", 276, 24, "Your data", 12, True, "#5aa9ff", "left", 64, 470),
+        T("b1", 304, 180, "**Download it now.** We've sent you a Discord message with a file of your server's data. If you can't open it, email us and we'll send it to you.\n\nWe keep your server's data and backups for **30 days** in case you come back, or if we need them for legal or safety reasons. After that they are deleted.", 15, False, "#d8e4ff", "left", 64, 470),
+        {"id": "card2", "t": "rect", "d": {"x": 40, "y": 514, "w": 520, "h": 200}, "bg": "#101b33", "radius": 16},
+        T("k2", 532, 24, "Need it sooner?", 12, True, "#5aa9ff", "left", 64, 470),
+        T("b2", 560, 145, "Email rexbot.support@gmail.com to have your data removed straight away, or to get a copy.\n\n" + owners, 15, False, "#d8e4ff", "left", 64, 470),
+        {"id": "btn1", "t": "button", "d": {"x": 70, "y": 742, "w": 220, "h": 48}, "label": "Add Rex again", "url": "{invite_url}", "radius": 12},
+        {"id": "btn2", "t": "button", "d": {"x": 310, "y": 742, "w": 220, "h": 48}, "label": "Support page", "url": "{support_url}", "radius": 12},
+        T("foot", 818, 40, "[Email preferences]({unsubscribe_link})", 12, False, "#6f819f", "center")]}
+
+
+async def ensure_left_template(w):
+    """Creates the default 'Rex was removed' email once. If the owner already has their own email for this event, or edits/turns this one off, it is left alone."""
+    if await w.store.get("email:tpl:bot_left") is not None:
+        return
+    idx = await w.store.get("email:tpls") or []
+    if len(idx) >= MAX_TPLS or any(t.get("send_when") == "bot_leaves_server" for t in idx):
+        return
+    tpl = {"id": "bot_left", "name": "Rex was removed from a server", "subject": "We're sad to see you go: {server}", "design": _mail.clean_design(_left_design()), "send_to": "essential",
+           "send_when": "bot_leaves_server", "when_at": "now", "at_time": "09:00", "enabled": True, "updated": H("now")(), "sent": 0}
+    await w.store.put("email:tpl:bot_left", tpl)
+    idx.insert(0, _tpl_row(tpl))
+    await w.store.put("email:tpls", idx)
+
+
+
 async def ensure_boost_template(w, kind="receipt"):
     """Creates the default boost email once. After that, the owner's edits (or turning it off) are left alone."""
     tid = "boost_" + kind
@@ -1302,7 +1340,7 @@ def _vars(w, origin, key, name, extra=None):
     v = {"name": name or "there", "dashboard_url": origin + "/dashboard", "site_url": origin, "unsubscribe_url": _unsub_url(w, origin, key) if key else "#",
          "unsubscribe_link": _prefs_url(w, origin, key) if key else origin + "/", "logo_url": origin + "/img/rex-logo.png", "support_url": origin + "/support",
          "date": time.strftime("%B %d, %Y", time.gmtime()), "server": "", "code": "", "reason": "", "expiry": "", "changes": "",
-         "boost_tier": "", "boost_count": "", "boost_txn": "", "boost_date": "", "boost_expires": "", "boost_server": "", "boost_user": "", "boost_status": "", "tier": "", "boost_days": ""}
+         "boost_tier": "", "boost_count": "", "boost_txn": "", "boost_date": "", "boost_expires": "", "boost_server": "", "boost_user": "", "boost_status": "", "tier": "", "boost_days": "", "invite_url": ""}
     v.update(extra or {})
     return v
 
@@ -1433,22 +1471,23 @@ async def _send_tpl(w, g, tpl_id, rec, key, origin, extra):
 
 
 async def fire(w, event, uid, url, extra=None, rec=None, force=False):
-    """Automatic sends. Never raises: a mail problem must not break logging in or closing a chat."""
+    """Automatic sends. Never raises: a mail problem must not break logging in or closing a chat. Returns True if at least one email went out right now."""
+    sent_now = False
     try:
         idx = [t for t in (await w.store.get("email:tpls") or []) if t.get("enabled") and t.get("send_when") == event]
         if not idx:
-            return
+            return False
         g = await _gmail(w)
         if not g:
-            return
+            return False
         u = rec if rec is not None else await w.get_user(uid)
         if not u:
-            return
+            return False
         origin = w.public_origin(url)
         for row in idx:
             when = row.get("when_at") or "now"
             if when == "now":
-                await _send_tpl(w, g, row["id"], u, uid, origin, extra)
+                sent_now = bool(await _send_tpl(w, g, row["id"], u, uid, origin, extra)) or sent_now
             elif when == "time":
                 later = await w.store.get("email:later") or []
                 if len(later) < MAX_LATER:
@@ -1462,7 +1501,8 @@ async def fire(w, event, uid, url, extra=None, rec=None, force=False):
         if g.get("at"):
             await w.store.put("email:gmail", g)
     except Exception:
-        return
+        return sent_now
+    return sent_now
 
 
 async def flush_due(w, url):
