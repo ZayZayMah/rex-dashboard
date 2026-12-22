@@ -65,7 +65,7 @@ We keep data only as long as needed for the purposes above:
 - **Support chats:** closed chats are removed automatically **30 days** after closing unless we need to keep them for safety, abuse prevention or legal reasons. Deleting a chat from your own list hides it for you only; it is removed for everyone at the 30 day point.
 - **Sessions** expire automatically.
 - **Website protection data:** request counters are short-lived and kept in memory; restriction and website-ban records (with the hashed connection, not your IP address) are kept for up to 400 days so repeated abuse can be recognised and so decisions can be reviewed.
-- **Server data:** when Rex is removed from a server, the website's copy of the server's information is deleted. The bot keeps the server's saved settings and records (cases, levels, tickets, backups) so that the server can add Rex again without losing its setup. We delete them when the server's owner asks us to, through the [Support Server](support:). We are working on removing them automatically after a set period.
+- **Server data:** when Rex is removed from a server, the website's copy of the server's information is deleted straight away. The bot keeps the server's saved settings and records (cases, levels, tickets, Anti Raid backups) for **30 days** so the server can add Rex again without losing its setup, and in case we need it for legal or safety reasons. After 30 days it is deleted automatically. We email or message the server owner when Rex leaves, with a file of their server's data to download. To have it removed immediately, email rexbot.support@gmail.com.
 - **Ticket transcripts kept on the website** are removed after 30 days, or when the server deletes them on plans that keep them longer.
 - **Anti Raid backups** are replaced by newer backups and are deleted on the owner's request.
 - Security, abuse-prevention and legal records may be kept longer where needed.
@@ -101,3 +101,7 @@ We may update this policy when our practices or the law change. The date at the 
 
 ## 13. Contact
 [Rex Support Server](support:) · [Support page](/support)
+
+Email: rexbot.support@gmail.com
+
+Discord: [hauntedscripts](https://discord.com/users/1500533136591949926) · [donuttguys](https://discord.com/users/1488216696215965956) · [zayzaymah](https://discord.com/users/1289304415144247399)

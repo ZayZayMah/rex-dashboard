@@ -80,3 +80,7 @@ If part of these Terms is found unenforceable, the rest stays in effect. Our fai
 
 ## 18. Contact
 Questions about these Terms: [Rex Support Server](support:) or the [Support page](/support).
+
+Email: rexbot.support@gmail.com
+
+Discord: [hauntedscripts](https://discord.com/users/1500533136591949926) · [donuttguys](https://discord.com/users/1488216696215965956) · [zayzaymah](https://discord.com/users/1289304415144247399)
