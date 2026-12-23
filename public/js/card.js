@@ -16,7 +16,7 @@ window.rexCard = (function () {
   let curW = 0;
   const hexA = (hex, a) => { const m = /^#?([0-9a-f]{6})/i.exec(hex || ''); const v = m ? m[1] : '000000'; return 'rgba(' + parseInt(v.slice(0, 2), 16) + ',' + parseInt(v.slice(2, 4), 16) + ',' + parseInt(v.slice(4), 16) + ',' + a + ')'; };
   function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
-  const PATTERNS = [['none', 'None'], ['dots', 'Dots'], ['stripes', 'Stripes'], ['grid', 'Grid'], ['crosses', 'Crosses'], ['snow', 'Snow'], ['bubbles', 'Bubbles'], ['confetti', 'Confetti'], ['stars', 'Stars'], ['snowflakes', 'Snowflakes'], ['sparkles', 'Sparkles'], ['hearts', 'Hearts'], ['bats', 'Bats'], ['moons', 'Moons'], ['pumpkins', 'Pumpkins']];
+  const PATTERNS = [['none', 'None'], ['dots', 'Dots'], ['stripes', 'Stripes'], ['grid', 'Grid'], ['crosses', 'Crosses'], ['snow', 'Snow'], ['bubbles', 'Bubbles'], ['confetti', 'Confetti'], ['stars', 'Stars'], ['snowflakes', 'Snowflakes'], ['sparkles', 'Sparkles'], ['hearts', 'Hearts'], ['bats', 'Bats'], ['moons', 'Moons'], ['pumpkins', 'Pumpkins'], ['starfield', 'Twinkling stars']];
   const PSHAPE = { snowflakes: 'snowflake', sparkles: 'sparkle', hearts: 'heart', bats: 'bat', moons: 'crescent', pumpkins: 'pumpkin', stars: 'star5' };
   function shapeFill(ctx, kind, x, y, w, h, c1, c2, flip) {
     const sp = DATA.shapes && DATA.shapes[kind]; if (!sp) return;
@@ -28,6 +28,8 @@ window.rexCard = (function () {
     });
   }
   function shapeOutline(ctx, kind, x, y, w, h) { const sp = DATA.shapes && DATA.shapes[kind]; ctx.beginPath(); if (!sp || !sp.prims.length) { ctx.rect(x, y, w, h); return; } sp.prims.forEach(([, rings]) => { const r = rings[0]; for (let i = 0; i < r.length; i += 2) { const px = x + r[i] * w / 100, py = y + r[i + 1] * h / 100; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); } ctx.closePath(); }); }
+  let grainCv = null;
+  function grainTile() { if (grainCv) return grainCv; grainCv = document.createElement('canvas'); grainCv.width = grainCv.height = 200; const x = grainCv.getContext('2d'), im = x.createImageData(200, 200), r = mulberry(99); for (let i = 0; i < im.data.length; i += 4) { const v = 128 + (r() - 0.5) * 200; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; } x.putImageData(im, 0, 0); return grainCv; }
   function drawPattern(ctx, bg, W, H) {
     const p = bg.pat || {}, kind = p.kind || 'none'; if (kind === 'none') return;
     const s = p.size || 40, col = p.color || '#ffffff', al = (p.alpha == null ? 30 : p.alpha) / 100;
@@ -39,6 +41,7 @@ window.rexCard = (function () {
     else {
       const r = mulberry(p.seed || 7);
       if (kind === 'snow' || kind === 'bubbles') { const n = Math.floor(W * H / (s * s * (kind === 'snow' ? 6 : 9))); for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H, rad = kind === 'snow' ? 1 + r() * s * 0.12 : s * (0.12 + r() * 0.3), a2 = 0.4 + r() * 0.6; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); if (kind === 'snow') { ctx.fillStyle = hexA(col, al * a2); ctx.fill(); } else { ctx.strokeStyle = hexA(col, al * a2); ctx.lineWidth = 2; ctx.stroke(); } } }
+      else if (kind === 'starfield') { const n = Math.floor(W * H / (s * s * 2.2)); for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H, rad = 0.7 + r() * s * 0.035, a2 = 0.25 + r() * 0.75, sp = r(); ctx.fillStyle = hexA(col, al * a2); ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); ctx.fill(); if (sp > 0.92) { const L = rad * 5; ctx.strokeStyle = hexA(col, al * a2); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - L, y); ctx.lineTo(x + L, y); ctx.moveTo(x, y - L); ctx.lineTo(x, y + L); ctx.stroke(); } } }
       else if (kind === 'confetti') { const n = Math.floor(W * H / (s * s * 7)), pal = [col, '#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff']; for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H, rot = r() * 360, ci = Math.floor(r() * pal.length), a2 = 0.5 + r() * 0.5, cw = Math.max(3, s * 0.3), ch = Math.max(2, s * 0.12); ctx.save(); ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180); ctx.fillStyle = hexA(pal[ci], al * a2); ctx.fillRect(-cw / 2, -ch / 2, cw, ch); ctx.restore(); } }
       else if (PSHAPE[kind] && DATA.shapes) { const n = Math.floor(W * H / (s * s * 8)); for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H; let sz = s * (0.25 + r() * 0.5); const rot = (r() - 0.5) * 60, a2 = 0.45 + r() * 0.55; sz = Math.max(6, Math.floor(sz)); ctx.save(); ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180); const q = hexA(col, al * a2); ctx.globalAlpha = 1; shapeFill(ctx, PSHAPE[kind], -sz / 2, -sz / 2, sz, sz, q, q, false); ctx.restore(); } }
     }
@@ -98,10 +101,16 @@ window.rexCard = (function () {
 
   function paintBody(ctx, l, b, redraw) {
     if (l.t === 'rect') {
-      ctx.save(); ctx.globalAlpha *= (l.alpha == null ? 100 : l.alpha) / 100;
-      if (l.c2) { const a = (l.angle || 90) * Math.PI / 180, cx = l.x + l.w / 2, cy = l.y + l.h / 2, r = Math.hypot(l.w, l.h) / 2; const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.addColorStop(0, l.color); g.addColorStop(1, l.c2); ctx.fillStyle = g; } else ctx.fillStyle = l.color;
+      ctx.save();
+      const a2 = l.a2 === null || l.a2 === undefined || l.a2 === '' ? null : l.a2, A0 = (l.alpha == null ? 100 : l.alpha) / 100;
+      if (l.c2 || a2 !== null) {
+        const ang = ((l.angle == null ? 90 : l.angle) - 90) * Math.PI / 180, cx = l.x + l.w / 2, cy = l.y + l.h / 2, r = a2 !== null ? Math.abs(Math.cos(ang)) * l.w / 2 + Math.abs(Math.sin(ang)) * l.h / 2 : Math.hypot(l.w, l.h) / 2;
+        const g = ctx.createLinearGradient(cx - Math.cos(ang) * r, cy - Math.sin(ang) * r, cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+        if (a2 !== null) { g.addColorStop(0, hexA(l.color, A0)); g.addColorStop(1, hexA(l.c2 || l.color, a2 / 100)); } else { ctx.globalAlpha *= A0; g.addColorStop(0, l.color); g.addColorStop(1, l.c2); }
+        ctx.fillStyle = g;
+      } else { ctx.globalAlpha *= A0; ctx.fillStyle = l.color; }
       pathFor(ctx, l.shape || 'rect', l.x, l.y, l.w, l.h, l.radius); ctx.fill();
-      if (l.border && l.border.width) { ctx.globalAlpha = 1; ctx.shadowColor = 'transparent'; ctx.lineWidth = l.border.width * 2; ctx.strokeStyle = l.border.color; ctx.save(); ctx.clip(); ctx.stroke(); ctx.restore(); }
+      if (l.border && l.border.width) { ctx.globalAlpha = (l.border.a == null ? 100 : l.border.a) / 100 * (ctx.globalAlpha < 1 && a2 === null ? 1 : 1); ctx.shadowColor = 'transparent'; ctx.lineWidth = l.border.width * 2; ctx.strokeStyle = l.border.color; ctx.save(); ctx.clip(); ctx.stroke(); ctx.restore(); }
       ctx.restore();
     } else if (l.t === 'shape') {
       ctx.save(); ctx.globalAlpha *= (l.alpha == null ? 100 : l.alpha) / 100; const sp = DATA.shapes && DATA.shapes[l.kind];
@@ -129,7 +138,7 @@ window.rexCard = (function () {
       if (pl) { ctx.save(); ctx.globalAlpha *= (pl.alpha == null ? 55 : pl.alpha) / 100; ctx.fillStyle = pl.color || '#000'; ctx.beginPath(); ctx.roundRect(l.x - pl.pad, l.y - pl.pad, m.width + pl.pad * 2, m.height + pl.pad * 2, pl.radius || 0); ctx.fill(); ctx.restore(); }
       ctx.font = fontOf(l, m.size); setLs(ctx, l); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
       let fillStyle = l.color;
-      if (l.g2) { const a = (l.gang == null ? 90 : l.gang) * Math.PI / 180, cx = l.x + m.width / 2, cy = l.y + m.height / 2, r = Math.hypot(m.width, m.height) / 2 || 1; const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.addColorStop(0, l.color); g.addColorStop(1, l.g2); fillStyle = g; }
+      if (l.g2) { const a = ((l.gang == null ? 90 : l.gang) - 90) * Math.PI / 180, cx = l.x + m.width / 2, cy = l.y + m.height / 2, r = Math.hypot(m.width, m.height) / 2 || 1; const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.addColorStop(0, l.color); g.addColorStop(1, l.g2); fillStyle = g; }
       m.lines.forEach((line, i) => {
         const w = ctx.measureText(line).width; let x = l.x; if (l.w && l.align === 'center') x = l.x + (l.w - w) / 2; else if (l.w && l.align === 'right') x = l.x + l.w - w;
         const y = l.y + i * m.lh + (m.lh - m.size) / 2 - m.size * 0.12;
@@ -143,6 +152,7 @@ window.rexCard = (function () {
     const b = bounds(l); ctx.save();
     ctx.globalAlpha = (l.op == null ? 100 : l.op) / 100;
     if (l.rot) { ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.rotate(l.rot * Math.PI / 180); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2)); }
+    if (l.blur) { try { ctx.filter = 'blur(' + l.blur + 'px)'; } catch (e) { /* no filters */ } }
     const gl = l.gl && l.gl.a > 0 ? l.gl : null, sh = l.sh && l.sh.a > 0 ? l.sh : null;
     if (gl) { ctx.save(); ctx.shadowColor = hexA(gl.color, Math.min(1, gl.a / 100 * 1.3)); ctx.shadowBlur = gl.s * 1.6; paintBody(ctx, l, b, redraw); if (!sh) paintBody(ctx, l, b, redraw); ctx.restore(); }
     if (sh) { ctx.save(); ctx.shadowColor = hexA(sh.color, sh.a / 100); ctx.shadowBlur = sh.b; ctx.shadowOffsetX = sh.x; ctx.shadowOffsetY = sh.y; paintBody(ctx, l, b, redraw); ctx.restore(); }
@@ -152,13 +162,14 @@ window.rexCard = (function () {
   function draw(canvas, card) {
     const ctx = canvas.getContext('2d'); canvas.width = card.w; canvas.height = card.h; curW = card.w;
     const redraw = () => draw(canvas, card), bg = card.bg;
-    if (bg.type === 'gradient') { const a = (bg.angle || 0) * Math.PI / 180, cx = card.w / 2, cy = card.h / 2, r = Math.hypot(card.w, card.h) / 2;
+    if (bg.type === 'gradient') { const a = ((bg.angle || 0) - 90) * Math.PI / 180, cx = card.w / 2, cy = card.h / 2, r = Math.hypot(card.w, card.h) / 2;
       const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.addColorStop(0, bg.c1); g.addColorStop(1, bg.c2); ctx.fillStyle = g; }
     else if (bg.type === 'radial') { const g = ctx.createRadialGradient(card.w / 2, card.h / 2, 0, card.w / 2, card.h / 2, Math.max(card.w, card.h) / 2 * 1.05); g.addColorStop(0, bg.c1); g.addColorStop(1, bg.c2); ctx.fillStyle = g; }
     else ctx.fillStyle = bg.c1;
     ctx.fillRect(0, 0, card.w, card.h);
     if (bg.type === 'image' && bg.url) { const im = load(sub(bg.url), redraw); if (im) { const [iw, ih] = natural(im), s = Math.max(card.w / iw, card.h / ih); ctx.save(); if (bg.blur) { try { ctx.filter = 'blur(' + bg.blur + 'px)'; } catch (e) { /* no filters */ } } ctx.drawImage(im, (card.w - iw * s) / 2, (card.h - ih * s) / 2, iw * s, ih * s); ctx.restore(); ctx.fillStyle = 'rgba(0,0,0,' + ((bg.dim || 0) / 100) + ')'; ctx.fillRect(0, 0, card.w, card.h); } }
     drawPattern(ctx, bg, card.w, card.h);
+    if (bg.grain) { const g = grainTile(); ctx.save(); ctx.globalAlpha = Math.min(1, bg.grain / 100 * 0.35); ctx.fillStyle = ctx.createPattern(g, 'repeat'); ctx.globalCompositeOperation = 'overlay'; ctx.fillRect(0, 0, card.w, card.h); ctx.restore(); }
     if (bg.vig) { ctx.save(); ctx.translate(card.w / 2, card.h / 2); ctx.scale(card.w / 2, card.h / 2); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(90 / 255, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + (bg.vig / 100) + ')'); ctx.fillStyle = g; ctx.fillRect(-2, -2, 4, 4); ctx.restore(); }
     card.layers.forEach((l) => { if (!l.hide) drawLayer(ctx, l, redraw); });
   }
@@ -371,10 +382,12 @@ window.rexCard = (function () {
       } else if (l.t === 'icon') {
         f.push(row(selc(l, 'name', 'Icon', DATA.icons.map((k) => [k, k.replace(/_/g, ' ')]), true), chk(l, 'flip', '↔ Flip')));
       }
+      if (l.t === 'rect') { l.border = l.border || { width: 0, color: '#ffffff', a: 100 }; f.push(h('div', { class: 'cc-sub' }, h('b', {}, 'Fade'), row(num(l, 'a2', 'End opacity % (blank = no fade)', 0, 100), num(l, 'angle', 'Fade angle', 0, 360), num(l.border, 'a', 'Border opacity %', 0, 100)))); }
       if (FXLAYERS[l.t]) {
         l.sh = l.sh || { x: 4, y: 6, b: 10, color: '#000000', a: 0 }; l.gl = l.gl || { s: 14, color: '#ffffff', a: 0 };
         f.push(h('div', { class: 'cc-sub' }, h('b', {}, 'Shadow'), row(num(l.sh, 'a', 'Strength %', 0, 100), num(l.sh, 'x', 'Across', -60, 60), num(l.sh, 'y', 'Down', -60, 60), num(l.sh, 'b', 'Soft', 0, 60), colr(l.sh, 'color', 'Colour'))),
-          h('div', { class: 'cc-sub' }, h('b', {}, 'Glow'), row(num(l.gl, 'a', 'Strength %', 0, 100), num(l.gl, 's', 'Size', 1, 60), colr(l.gl, 'color', 'Colour'))));
+          h('div', { class: 'cc-sub' }, h('b', {}, 'Glow'), row(num(l.gl, 'a', 'Strength %', 0, 100), num(l.gl, 's', 'Size', 1, 60), colr(l.gl, 'color', 'Colour'))),
+          h('div', { class: 'cc-sub' }, h('b', {}, 'Soft focus'), row(num(l, 'blur', 'Blur (0 = sharp)', 0, 60))));
       }
       return f;
     }
@@ -399,7 +412,7 @@ window.rexCard = (function () {
       return h('div', { class: 'cc-bgp' },
         h('div', { class: 'cc-fields' }, h('label', { class: 'cc-f wide' }, h('span', {}, 'Card size'), h('select', { disabled: dis ? true : null, onchange: (e) => { const s2 = SIZES.find((x) => x[0] === e.target.value); if (s2) { c.w = s2[2]; c.h = s2[3]; commit(); applyZoom(); paintAll(); } } }, h('option', { value: '' }, c.w + '×' + c.h + ' (change)'), SIZES.map((s2) => h('option', { value: s2[0] }, s2[1])))),
           selc(b, 'type', 'Background', [['color', 'Solid colour'], ['gradient', 'Gradient'], ['radial', 'Glow (centre)'], ['image', 'Picture']], true), colr(b, 'c1', b.type === 'color' || b.type === 'image' ? 'Colour' : 'Colour 1'), b.type === 'gradient' || b.type === 'radial' ? colr(b, 'c2', 'Colour 2') : null, b.type === 'gradient' ? num(b, 'angle', 'Angle', 0, 360) : null,
-          b.type === 'image' ? txt(b, 'url', 'Picture link (https)', 'https://...') : null, b.type === 'image' ? num(b, 'dim', 'Darken %', 0, 90) : null, b.type === 'image' ? num(b, 'blur', 'Blur', 0, 30) : null, num(b, 'vig', 'Dark edges %', 0, 90)),
+          b.type === 'image' ? txt(b, 'url', 'Picture link (https)', 'https://...') : null, b.type === 'image' ? num(b, 'dim', 'Darken %', 0, 90) : null, b.type === 'image' ? num(b, 'blur', 'Blur', 0, 30) : null, num(b, 'vig', 'Dark edges %', 0, 90), num(b, 'grain', 'Film grain %', 0, 100)),
         h('div', { class: 'cc-hd' }, 'Quick colours'), h('div', { class: 'cc-sw' }, grads.map(([x, y]) => h('button', { type: 'button', class: 'cc-swb', disabled: dis ? true : null, style: `background:linear-gradient(135deg,${x},${y})`, 'aria-label': 'Use this gradient', onclick: () => { b.type = 'gradient'; b.c1 = x; b.c2 = y; commit(); paintAll(); } }))),
         h('div', { class: 'cc-hd' }, 'Pattern'), h('div', { class: 'cc-fields' }, selc(b.pat, 'kind', 'Pattern', PATTERNS, true), b.pat.kind !== 'none' ? colr(b.pat, 'color', 'Colour') : null, b.pat.kind !== 'none' ? num(b.pat, 'alpha', 'Strength %', 0, 100) : null, b.pat.kind !== 'none' ? num(b.pat, 'size', 'Size', 6, 200) : null, b.pat.kind !== 'none' ? num(b.pat, 'seed', 'Shuffle', 1, 9999) : null));
     }
