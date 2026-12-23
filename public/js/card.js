@@ -3,6 +3,47 @@
 window.rexCard = (function () {
   const SIZES = [['banner', 'Banner 1000×360', 1000, 360], ['wide', 'Wide 1200×500', 1200, 500], ['square', 'Square 800×800', 800, 800], ['compact', 'Compact 700×240', 700, 240], ['tall', 'Tall 600×900', 600, 900]];
   const SAMPLE = { 'user.name': 'Alex', user: 'Alex', 'user.tag': 'alex', 'user.username': 'alex', server: 'Your Server', 'server.members': '1234', member_number: '1,234', 'target.name': 'Sam', date: '1 Jan 2027', time: '12:00 UTC', 'user.top_role': 'Member', 'user.roles': '3', 'server.boosts': '14', 'server.channels': '42', 'server.roles': '18' };
+
+  /* ---------- v3 data: shapes, icons, templates (one file), fonts */
+  const FONTLIST = [['sans', 'Inter', 'Inter'], ['poppins', 'Poppins', 'Poppins'], ['montserrat', 'Montserrat', 'Montserrat'], ['oswald', 'Oswald', 'Oswald'], ['bebas', 'Bebas (tall caps)', 'Bebas Neue'], ['playfair', 'Playfair (elegant)', 'Playfair Display'], ['cinzel', 'Cinzel (classic)', 'Cinzel'], ['lobster', 'Lobster', 'Lobster'], ['pacifico', 'Pacifico (script)', 'Pacifico'], ['fredoka', 'Fredoka (round)', 'Fredoka'], ['caveat', 'Caveat (handwritten)', 'Caveat'], ['creepster', 'Creepster (spooky)', 'Creepster'], ['xmas', 'Christmas', 'Mountains of Christmas'], ['serif', 'Serif (old)', 'Playfair Display'], ['mono', 'Mono', 'monospace']];
+  const FAM = {}; FONTLIST.forEach((f) => { FAM[f[0]] = f[2]; }); FAM.inter = 'Inter'; FAM.sans = 'Inter';
+  if (!document.getElementById('cc-gfonts')) { const lk = document.createElement('link'); lk.id = 'cc-gfonts'; lk.rel = 'stylesheet'; lk.href = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;700&family=Poppins:wght@400;700&family=Montserrat:wght@400;700&family=Oswald:wght@400;700&family=Bebas+Neue&family=Playfair+Display:wght@400;700&family=Cinzel:wght@400;700&family=Lobster&family=Pacifico&family=Fredoka:wght@400;700&family=Caveat:wght@400;700&family=Creepster&family=Mountains+of+Christmas:wght@400;700&display=swap'; document.head.append(lk); }
+  const DATA = { shapes: null, icons: [], templates: [], waiting: [] };
+  fetch('/data/card-data.json').then((r) => r.json()).then((d) => { DATA.shapes = d.shapes; DATA.icons = d.icons; DATA.templates = d.templates; DATA.waiting.splice(0).forEach((f) => { try { f(); } catch (e) { /* ignore */ } }); }).catch(() => {});
+  const onData = (f) => { if (DATA.shapes) f(); else DATA.waiting.push(f); };
+  const fontReady = {};
+  function ensureFont(l, redraw) { const key = (l.font || 'sans') + (l.bold ? 'b' : ''); if (fontReady[key] || !document.fonts) return; fontReady[key] = 1; document.fonts.load((l.bold ? 'bold ' : '') + '20px "' + (FAM[l.font] || 'Inter') + '"').then(() => redraw()).catch(() => {}); }
+  let curW = 0;
+  const hexA = (hex, a) => { const m = /^#?([0-9a-f]{6})/i.exec(hex || ''); const v = m ? m[1] : '000000'; return 'rgba(' + parseInt(v.slice(0, 2), 16) + ',' + parseInt(v.slice(2, 4), 16) + ',' + parseInt(v.slice(4), 16) + ',' + a + ')'; };
+  function mulberry(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const PATTERNS = [['none', 'None'], ['dots', 'Dots'], ['stripes', 'Stripes'], ['grid', 'Grid'], ['crosses', 'Crosses'], ['snow', 'Snow'], ['bubbles', 'Bubbles'], ['confetti', 'Confetti'], ['stars', 'Stars'], ['snowflakes', 'Snowflakes'], ['sparkles', 'Sparkles'], ['hearts', 'Hearts'], ['bats', 'Bats'], ['moons', 'Moons'], ['pumpkins', 'Pumpkins']];
+  const PSHAPE = { snowflakes: 'snowflake', sparkles: 'sparkle', hearts: 'heart', bats: 'bat', moons: 'crescent', pumpkins: 'pumpkin', stars: 'star5' };
+  function shapeFill(ctx, kind, x, y, w, h, c1, c2, flip) {
+    const sp = DATA.shapes && DATA.shapes[kind]; if (!sp) return;
+    sp.prims.forEach(([fk, rings]) => {
+      const col = fk === 'a' ? c1 : fk === 'b' ? c2 : fk === 'w' ? '#ffffff' : fk === 'k' ? '#140c1e' : fk;
+      const p = new Path2D();
+      rings.forEach((r) => { for (let i = 0; i < r.length; i += 2) { const px = x + (flip ? 100 - r[i] : r[i]) * w / 100, py = y + r[i + 1] * h / 100; if (i === 0) p.moveTo(px, py); else p.lineTo(px, py); } p.closePath(); });
+      ctx.fillStyle = col; ctx.fill(p, 'evenodd');
+    });
+  }
+  function shapeOutline(ctx, kind, x, y, w, h) { const sp = DATA.shapes && DATA.shapes[kind]; ctx.beginPath(); if (!sp || !sp.prims.length) { ctx.rect(x, y, w, h); return; } sp.prims.forEach(([, rings]) => { const r = rings[0]; for (let i = 0; i < r.length; i += 2) { const px = x + r[i] * w / 100, py = y + r[i + 1] * h / 100; if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); } ctx.closePath(); }); }
+  function drawPattern(ctx, bg, W, H) {
+    const p = bg.pat || {}, kind = p.kind || 'none'; if (kind === 'none') return;
+    const s = p.size || 40, col = p.color || '#ffffff', al = (p.alpha == null ? 30 : p.alpha) / 100;
+    ctx.save();
+    if (kind === 'dots') { const r = Math.max(1, s * 0.12); ctx.fillStyle = hexA(col, al); let row = 0; for (let y = 0; y < H + s; y += s) { for (let x = row % 2 ? -Math.floor(s / 2) : 0; x < W + s; x += s) { ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); } row++; } }
+    else if (kind === 'stripes') { ctx.strokeStyle = hexA(col, al); ctx.lineWidth = Math.max(1, Math.floor(s * 0.18)); for (let k = -H; k < W + H; k += s) { ctx.beginPath(); ctx.moveTo(k, 0); ctx.lineTo(k + H, H); ctx.stroke(); } }
+    else if (kind === 'grid') { ctx.strokeStyle = hexA(col, al); ctx.lineWidth = 1; for (let x = 0; x <= W; x += s) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); } for (let y = 0; y <= H; y += s) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); } }
+    else if (kind === 'crosses') { ctx.strokeStyle = hexA(col, al); ctx.lineWidth = 2; for (let y = Math.floor(s / 2); y < H + s; y += s) for (let x = Math.floor(s / 2); x < W + s; x += s) { ctx.beginPath(); ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y); ctx.moveTo(x, y - 4); ctx.lineTo(x, y + 4); ctx.stroke(); } }
+    else {
+      const r = mulberry(p.seed || 7);
+      if (kind === 'snow' || kind === 'bubbles') { const n = Math.floor(W * H / (s * s * (kind === 'snow' ? 6 : 9))); for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H, rad = kind === 'snow' ? 1 + r() * s * 0.12 : s * (0.12 + r() * 0.3), a2 = 0.4 + r() * 0.6; ctx.beginPath(); ctx.arc(x, y, rad, 0, 7); if (kind === 'snow') { ctx.fillStyle = hexA(col, al * a2); ctx.fill(); } else { ctx.strokeStyle = hexA(col, al * a2); ctx.lineWidth = 2; ctx.stroke(); } } }
+      else if (kind === 'confetti') { const n = Math.floor(W * H / (s * s * 7)), pal = [col, '#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff']; for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H, rot = r() * 360, ci = Math.floor(r() * pal.length), a2 = 0.5 + r() * 0.5, cw = Math.max(3, s * 0.3), ch = Math.max(2, s * 0.12); ctx.save(); ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180); ctx.fillStyle = hexA(pal[ci], al * a2); ctx.fillRect(-cw / 2, -ch / 2, cw, ch); ctx.restore(); } }
+      else if (PSHAPE[kind] && DATA.shapes) { const n = Math.floor(W * H / (s * s * 8)); for (let i = 0; i < n; i++) { const x = r() * W, y = r() * H; let sz = s * (0.25 + r() * 0.5); const rot = (r() - 0.5) * 60, a2 = 0.45 + r() * 0.55; sz = Math.max(6, Math.floor(sz)); ctx.save(); ctx.translate(x, y); ctx.rotate(rot * Math.PI / 180); const q = hexA(col, al * a2); ctx.globalAlpha = 1; shapeFill(ctx, PSHAPE[kind], -sz / 2, -sz / 2, sz, sz, q, q, false); ctx.restore(); } }
+    }
+    ctx.restore();
+  }
   const sub = (t) => String(t || '').replace(/\{([a-z_.0-9]+)\}/g, (m, k) => (k in SAMPLE ? SAMPLE[k] : (k.endsWith('_icon') ? '' : k)));
   const isIcon = (s) => /^\{(user|target|server)_icon\}$/.test(s || '');
   const imgs = {};
@@ -26,33 +67,53 @@ window.rexCard = (function () {
     ctx.beginPath();
     if (shape === 'circle' || shape === 'ellipse') ctx.ellipse(x + w / 2, y + h / 2, Math.abs(w / 2), Math.abs(h / 2), 0, 0, Math.PI * 2);
     else if (shape === 'rounded') ctx.roundRect(x, y, w, h, Math.min(w, h) * 0.18);
+    else if (shape && shape !== 'square' && shape !== 'rect' && DATA.shapes && DATA.shapes[shape]) shapeOutline(ctx, shape, x, y, w, h);
     else if (radius) ctx.roundRect(x, y, w, h, Math.min(radius, w / 2, h / 2)); else ctx.rect(x, y, w, h);
   }
-  function fontOf(l) { const fam = l.font === 'serif' ? 'Georgia, serif' : l.font === 'mono' ? 'monospace' : 'system-ui, sans-serif'; return (l.bold ? 'bold ' : '') + l.size + 'px ' + fam; }
+  function fontOf(l, size) { const f = l.font || 'sans', fam = f === 'mono' ? 'monospace' : '"' + (FAM[f] || 'Inter') + '", sans-serif'; return (l.bold ? 'bold ' : '') + (size || l.size) + 'px ' + fam; }
   const mctx = document.createElement('canvas').getContext('2d');
+  function setLs(ctx, l) { try { ctx.letterSpacing = (l.ls || 0) + 'px'; } catch (e) { /* older browsers */ } }
+  function ellip(ctx, t, max) { if (ctx.measureText(t).width <= max) return t; while (t.length > 1 && ctx.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; }
   function textLayout(l) {
-    mctx.font = fontOf(l); let t = sub(l.text); if (l.upper) t = t.toUpperCase();
-    const box = l.w || 0, lines = [];
-    t.split('\n').forEach((para) => { let cur = ''; para.split(' ').forEach((w) => { const test = (cur + ' ' + w).trim(); if (box && mctx.measureText(test).width > box && cur) { lines.push(cur); cur = w; } else cur = test; }); lines.push(cur); });
-    const ls = lines.slice(0, 12), lh = l.size * (l.lh || 120) / 100;
-    const width = box || Math.max(1, ...ls.map((s) => mctx.measureText(s).width));
-    return { lines: ls, lh, width, height: lh * ls.length };
+    let size = l.size, t = sub(l.text); if (l.upper) t = t.toUpperCase();
+    const box = l.w || 0; let lines = [];
+    const set = () => { mctx.font = fontOf(l, size); setLs(mctx, l); };
+    set();
+    if (box && l.fit === 'shrink') {
+      lines = t.split('\n').slice(0, 6); const lim = Math.max(6, size * 0.35);
+      while (size > lim && Math.max(...lines.map((x) => mctx.measureText(x).width)) > box) { size = Math.max(lim, size - Math.max(1, Math.floor(size * 0.06))); set(); }
+      lines = lines.map((x) => ellip(mctx, x, box));
+    } else if (box) {
+      t.split('\n').forEach((para) => { let cur = ''; para.split(' ').forEach((w) => { const test = (cur + ' ' + w).trim(); if (mctx.measureText(test).width > box && cur) { lines.push(cur); cur = w; } else cur = test; }); lines.push(cur); });
+      lines = lines.slice(0, 12);
+    } else {
+      lines = t.split('\n').slice(0, 12); const avail = curW && !l.rot ? curW - l.x - 8 : 0;
+      if (avail > 40) { const lim = Math.max(8, size * 0.4); while (size > lim && Math.max(...lines.map((x) => mctx.measureText(x).width)) > avail) { size = Math.max(lim, size - Math.max(1, Math.floor(size * 0.06))); set(); } lines = lines.map((x) => ellip(mctx, x, avail)); }
+    }
+    const lh = Math.floor(size * (l.lh || 120) / 100);
+    const width = box || Math.max(1, ...lines.map((x) => mctx.measureText(x).width));
+    return { lines, lh, width, height: lh * lines.length, size };
   }
   function bounds(l) { if (l.t === 'text') { const m = textLayout(l); return { x: l.x, y: l.y, w: m.width, h: m.height }; } return { x: l.x, y: l.y, w: l.w, h: l.h }; }
 
-  function drawLayer(ctx, l, redraw) {
-    const b = bounds(l); ctx.save();
-    ctx.globalAlpha = (l.op == null ? 100 : l.op) / 100;
-    if (l.rot) { ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.rotate(l.rot * Math.PI / 180); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2)); }
+  function paintBody(ctx, l, b, redraw) {
     if (l.t === 'rect') {
-      ctx.globalAlpha *= (l.alpha == null ? 100 : l.alpha) / 100;
+      ctx.save(); ctx.globalAlpha *= (l.alpha == null ? 100 : l.alpha) / 100;
       if (l.c2) { const a = (l.angle || 90) * Math.PI / 180, cx = l.x + l.w / 2, cy = l.y + l.h / 2, r = Math.hypot(l.w, l.h) / 2; const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.addColorStop(0, l.color); g.addColorStop(1, l.c2); ctx.fillStyle = g; } else ctx.fillStyle = l.color;
       pathFor(ctx, l.shape || 'rect', l.x, l.y, l.w, l.h, l.radius); ctx.fill();
-      if (l.border && l.border.width) { ctx.globalAlpha = (l.op == null ? 100 : l.op) / 100; ctx.lineWidth = l.border.width * 2; ctx.strokeStyle = l.border.color; ctx.save(); ctx.clip(); ctx.stroke(); ctx.restore(); }
+      if (l.border && l.border.width) { ctx.globalAlpha = 1; ctx.shadowColor = 'transparent'; ctx.lineWidth = l.border.width * 2; ctx.strokeStyle = l.border.color; ctx.save(); ctx.clip(); ctx.stroke(); ctx.restore(); }
+      ctx.restore();
+    } else if (l.t === 'shape') {
+      ctx.save(); ctx.globalAlpha *= (l.alpha == null ? 100 : l.alpha) / 100; const sp = DATA.shapes && DATA.shapes[l.kind];
+      shapeFill(ctx, l.kind, l.x, l.y, l.w, l.h, l.color || (sp && sp.da) || '#ffffff', l.c2 || (sp && sp.db) || '#ffffff', l.flip); ctx.restore();
+    } else if (l.t === 'icon') {
+      const im = load('/img/emoji/rexf_' + l.name + '.svg', redraw);
+      if (im) { ctx.save(); if (l.flip) { ctx.translate(l.x + l.w / 2, 0); ctx.scale(-1, 1); ctx.translate(-(l.x + l.w / 2), 0); } ctx.drawImage(im, l.x, l.y, l.w, l.h); ctx.restore(); }
     } else if (l.t === 'image') {
       const bw = (l.border && l.border.width) || 0;
       if (bw) { pathFor(ctx, l.shape, l.x - bw, l.y - bw, l.w + bw * 2, l.h + bw * 2); ctx.fillStyle = l.border.color; ctx.fill(); }
       pathFor(ctx, l.shape, l.x, l.y, l.w, l.h); ctx.save(); ctx.clip();
+      const f = l.filt; if (f && (f.gray || f.blur || (f.bright && f.bright !== 100))) { try { ctx.filter = 'grayscale(' + (f.gray || 0) + '%) blur(' + (f.blur || 0) + 'px) brightness(' + (f.bright || 100) + '%)'; } catch (e) { /* no filters */ } }
       const im = srcOf(l, redraw);
       if (im) {
         const [iw, ih] = natural(im), c = l.crop || { x: 0, y: 0, w: 1, h: 1 };
@@ -63,27 +124,42 @@ window.rexCard = (function () {
       } else { const g = ctx.createLinearGradient(l.x, l.y, l.x + l.w, l.y + l.h); g.addColorStop(0, '#5865F2'); g.addColorStop(1, '#2EE6B6'); ctx.fillStyle = g; ctx.fillRect(l.x, l.y, l.w, l.h); }
       ctx.restore();
     } else if (l.t === 'text') {
+      ensureFont(l, redraw);
       const m = textLayout(l), pl = l.plate && l.plate.on ? l.plate : null;
       if (pl) { ctx.save(); ctx.globalAlpha *= (pl.alpha == null ? 55 : pl.alpha) / 100; ctx.fillStyle = pl.color || '#000'; ctx.beginPath(); ctx.roundRect(l.x - pl.pad, l.y - pl.pad, m.width + pl.pad * 2, m.height + pl.pad * 2, pl.radius || 0); ctx.fill(); ctx.restore(); }
-      ctx.font = fontOf(l); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+      ctx.font = fontOf(l, m.size); setLs(ctx, l); ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+      let fillStyle = l.color;
+      if (l.g2) { const a = (l.gang == null ? 90 : l.gang) * Math.PI / 180, cx = l.x + m.width / 2, cy = l.y + m.height / 2, r = Math.hypot(m.width, m.height) / 2 || 1; const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.addColorStop(0, l.color); g.addColorStop(1, l.g2); fillStyle = g; }
       m.lines.forEach((line, i) => {
         const w = ctx.measureText(line).width; let x = l.x; if (l.w && l.align === 'center') x = l.x + (l.w - w) / 2; else if (l.w && l.align === 'right') x = l.x + l.w - w;
-        const y = l.y + i * m.lh + (m.lh - l.size) / 2 - l.size * 0.08;
+        const y = l.y + i * m.lh + (m.lh - m.size) / 2 - m.size * 0.12;
         if (l.shadow) { ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillText(line, x + 2, y + 2); }
         if (l.stroke && l.stroke.width) { ctx.lineWidth = l.stroke.width * 2; ctx.strokeStyle = l.stroke.color; ctx.lineJoin = 'round'; ctx.strokeText(line, x, y); }
-        ctx.fillStyle = l.color; ctx.fillText(line, x, y);
+        ctx.fillStyle = fillStyle; ctx.fillText(line, x, y);
       });
     }
+  }
+  function drawLayer(ctx, l, redraw) {
+    const b = bounds(l); ctx.save();
+    ctx.globalAlpha = (l.op == null ? 100 : l.op) / 100;
+    if (l.rot) { ctx.translate(b.x + b.w / 2, b.y + b.h / 2); ctx.rotate(l.rot * Math.PI / 180); ctx.translate(-(b.x + b.w / 2), -(b.y + b.h / 2)); }
+    const gl = l.gl && l.gl.a > 0 ? l.gl : null, sh = l.sh && l.sh.a > 0 ? l.sh : null;
+    if (gl) { ctx.save(); ctx.shadowColor = hexA(gl.color, Math.min(1, gl.a / 100 * 1.3)); ctx.shadowBlur = gl.s * 1.6; paintBody(ctx, l, b, redraw); if (!sh) paintBody(ctx, l, b, redraw); ctx.restore(); }
+    if (sh) { ctx.save(); ctx.shadowColor = hexA(sh.color, sh.a / 100); ctx.shadowBlur = sh.b; ctx.shadowOffsetX = sh.x; ctx.shadowOffsetY = sh.y; paintBody(ctx, l, b, redraw); ctx.restore(); }
+    if (!gl && !sh) paintBody(ctx, l, b, redraw);
     ctx.restore();
   }
   function draw(canvas, card) {
-    const ctx = canvas.getContext('2d'); canvas.width = card.w; canvas.height = card.h;
+    const ctx = canvas.getContext('2d'); canvas.width = card.w; canvas.height = card.h; curW = card.w;
     const redraw = () => draw(canvas, card), bg = card.bg;
     if (bg.type === 'gradient') { const a = (bg.angle || 0) * Math.PI / 180, cx = card.w / 2, cy = card.h / 2, r = Math.hypot(card.w, card.h) / 2;
       const g = ctx.createLinearGradient(cx - Math.cos(a) * r, cy - Math.sin(a) * r, cx + Math.cos(a) * r, cy + Math.sin(a) * r); g.addColorStop(0, bg.c1); g.addColorStop(1, bg.c2); ctx.fillStyle = g; }
+    else if (bg.type === 'radial') { const g = ctx.createRadialGradient(card.w / 2, card.h / 2, 0, card.w / 2, card.h / 2, Math.max(card.w, card.h) / 2 * 1.05); g.addColorStop(0, bg.c1); g.addColorStop(1, bg.c2); ctx.fillStyle = g; }
     else ctx.fillStyle = bg.c1;
     ctx.fillRect(0, 0, card.w, card.h);
-    if (bg.type === 'image' && bg.url) { const im = load(sub(bg.url), redraw); if (im) { const [iw, ih] = natural(im), s = Math.max(card.w / iw, card.h / ih); ctx.drawImage(im, (card.w - iw * s) / 2, (card.h - ih * s) / 2, iw * s, ih * s); ctx.fillStyle = 'rgba(0,0,0,' + ((bg.dim || 0) / 100) + ')'; ctx.fillRect(0, 0, card.w, card.h); } }
+    if (bg.type === 'image' && bg.url) { const im = load(sub(bg.url), redraw); if (im) { const [iw, ih] = natural(im), s = Math.max(card.w / iw, card.h / ih); ctx.save(); if (bg.blur) { try { ctx.filter = 'blur(' + bg.blur + 'px)'; } catch (e) { /* no filters */ } } ctx.drawImage(im, (card.w - iw * s) / 2, (card.h - ih * s) / 2, iw * s, ih * s); ctx.restore(); ctx.fillStyle = 'rgba(0,0,0,' + ((bg.dim || 0) / 100) + ')'; ctx.fillRect(0, 0, card.w, card.h); } }
+    drawPattern(ctx, bg, card.w, card.h);
+    if (bg.vig) { ctx.save(); ctx.translate(card.w / 2, card.h / 2); ctx.scale(card.w / 2, card.h / 2); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(90 / 255, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,' + (bg.vig / 100) + ')'); ctx.fillStyle = g; ctx.fillRect(-2, -2, 4, 4); ctx.restore(); }
     card.layers.forEach((l) => { if (!l.hide) drawLayer(ctx, l, redraw); });
   }
 
@@ -96,8 +172,11 @@ window.rexCard = (function () {
   };
   function normalise(card) { const d = def(); const c = (card && typeof card === 'object') ? card : {}; c.w = c.w || d.w; c.h = c.h || d.h; c.bg = Object.assign(d.bg, c.bg || {}); c.layers = Array.isArray(c.layers) ? c.layers : []; return c; }
   const clone = (o) => JSON.parse(JSON.stringify(o));
-  const NAME = { text: 'Text', image: 'Picture', rect: 'Shape' };
-  const ICON = { text: '🔤', image: '🖼️', rect: '▭' };
+  const NAME = { text: 'Text', image: 'Picture', rect: 'Box', shape: 'Shape', icon: 'Icon' };
+  const ICON = { text: '🔤', image: '🖼️', rect: '▭', shape: '⬟', icon: '⭐' };
+  LAYER.shape = (kind) => ({ t: 'shape', kind: kind || 'star5', x: 0, y: 0, w: 160, h: 160, color: (DATA.shapes && DATA.shapes[kind || 'star5'] || {}).da || '#ffd23f', c2: (DATA.shapes && DATA.shapes[kind || 'star5'] || {}).db || '#ff9f1c', alpha: 100, flip: false, rot: 0, op: 100 });
+  LAYER.icon = (name) => ({ t: 'icon', name: name || 'party', x: 0, y: 0, w: 96, h: 96, flip: false, rot: 0, op: 100 });
+  const FXLAYERS = { text: 1, image: 1, rect: 1, shape: 1, icon: 1 };
 
   function editor(card, o) {
     const dis = !!o.dis, c = normalise(card);
@@ -108,8 +187,10 @@ window.rexCard = (function () {
     const side = h('div', { class: 'cc-side' }), bar = h('div', { class: 'cc-bar' });
     const wrap = h('div', { class: 'cc cardedit' }, bar, h('div', { class: 'cc-main' }, stage, side));
     const guides = [];
+    let tab = 'edit', tplQ = '';
 
     const redraw = () => draw(canvas, c);
+    onData(() => { redraw(); if (tab !== 'edit') paintSide(); });
     const emit = () => { redraw(); o.onchange(c); };
     function snap(push) { if (push) { hist.length = hi + 1; hist.push(clone(c)); if (hist.length > 80) hist.shift(); hi = hist.length - 1; } }
     function restore(i) { const s = hist[i]; c.w = s.w; c.h = s.h; c.bg = clone(s.bg); c.layers = clone(s.layers); hi = i; if (sel >= c.layers.length) sel = -1; emit(); paintAll(); }
@@ -217,8 +298,8 @@ window.rexCard = (function () {
     stage.addEventListener('wheel', (ev) => { if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); setZoom(zoom * (ev.deltaY < 0 ? 1.1 : 0.9)); } }, { passive: false });
 
     /* ---------- actions */
-    function add(t) { if (c.layers.length >= 40) return; const l = LAYER[t](); l.x = Math.round((c.w - (l.w || 300)) / 2); l.y = Math.round((c.h - (l.h || 60)) / 2); if (t === 'rect') { l.w = Math.round(c.w * 0.6); l.h = Math.round(c.h * 0.25); l.x = Math.round((c.w - l.w) / 2); l.y = Math.round(c.h * 0.65); } c.layers.push(l); sel = c.layers.length - 1; commit(); paintAll(); }
-    function dupe() { const l = c.layers[sel]; if (!l || c.layers.length >= 40) return; const n = clone(l); n.x += 24; n.y += 24; c.layers.splice(sel + 1, 0, n); sel++; commit(); paintAll(); }
+    function add(t, arg) { if (c.layers.length >= 60) return; const l = LAYER[t](arg); l.x = Math.round((c.w - (l.w || 300)) / 2); l.y = Math.round((c.h - (l.h || 60)) / 2); if (t === 'rect') { l.w = Math.round(c.w * 0.6); l.h = Math.round(c.h * 0.25); l.x = Math.round((c.w - l.w) / 2); l.y = Math.round(c.h * 0.65); } c.layers.push(l); sel = c.layers.length - 1; commit(); paintAll(); }
+    function dupe() { const l = c.layers[sel]; if (!l || c.layers.length >= 60) return; const n = clone(l); n.x += 24; n.y += 24; c.layers.splice(sel + 1, 0, n); sel++; commit(); paintAll(); }
     function del() { if (sel < 0) return; c.layers.splice(sel, 1); sel = Math.min(sel, c.layers.length - 1); commit(); paintAll(); }
     function order(d) { const i = sel, j = i + d; if (i < 0 || j < 0 || j >= c.layers.length) return; c.layers.splice(j, 0, c.layers.splice(i, 1)[0]); sel = j; commit(); paintAll(); }
     function alignTo(how) { const l = c.layers[sel]; if (!l) return; const b = bounds(l), dx = b.x - l.x, dy = b.y - l.y;
@@ -262,7 +343,7 @@ window.rexCard = (function () {
       const f = [];
       if (l.t === 'text') {
         l.plate = l.plate || { on: false, color: '#000000', alpha: 55, pad: 14, radius: 12 }; l.stroke = l.stroke || { width: 0, color: '#000000' };
-        f.push(txt(l, 'text', 'Text', 'Welcome {user.name}!', true), row(num(l, 'size', 'Size', 8, 220), colr(l, 'color', 'Colour'), selc(l, 'font', 'Font', [['sans', 'Clean'], ['serif', 'Serif'], ['mono', 'Mono']]), selc(l, 'align', 'Align (needs a width)', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']])),
+        f.push(txt(l, 'text', 'Text', 'Welcome {user.name}!', true), row(num(l, 'size', 'Size', 8, 220), colr(l, 'color', 'Colour'), selc(l, 'font', 'Font', FONTLIST.map((f) => [f[0], f[1]]), true), selc(l, 'align', 'Align (needs a width)', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']])),
           row(num(l, 'w', 'Width (0 = auto)', 0, 1400), num(l, 'lh', 'Line height %', 80, 250)), row(chk(l, 'bold', 'Bold'), chk(l, 'shadow', 'Shadow'), chk(l, 'upper', 'CAPITALS')),
           h('div', { class: 'cc-sub' }, h('b', {}, 'Outline'), row(num(l.stroke, 'width', 'Thickness', 0, 20), colr(l.stroke, 'color', 'Colour'))),
           h('div', { class: 'cc-sub' }, chk(l.plate, 'on', 'Background behind the text (keeps it readable)', true), l.plate.on ? row(colr(l.plate, 'color', 'Colour'), num(l.plate, 'alpha', 'Opacity %', 0, 100), num(l.plate, 'pad', 'Padding', 0, 80), num(l.plate, 'radius', 'Corners', 0, 80)) : null));
@@ -276,12 +357,31 @@ window.rexCard = (function () {
         f.push(row(colr(l, 'color', 'Colour'), l.c2 ? colr(l, 'c2', 'Colour 2') : null, l.c2 ? num(l, 'angle', 'Angle', 0, 360) : null, num(l, 'alpha', 'Opacity %', 0, 100)), row(selc(l, 'shape', 'Shape', [['rect', 'Rectangle'], ['ellipse', 'Circle / oval']], true), num(l, 'radius', 'Corner radius', 0, 400)),
           l.c2 ? btn('Remove gradient', () => { l.c2 = ''; commit(); paintAll(); }) : btn('Add a second colour (gradient)', () => { l.c2 = '#2EE6B6'; commit(); paintAll(); }), h('div', { class: 'cc-sub' }, h('b', {}, 'Outline'), row(num(l.border, 'width', 'Thickness', 0, 40), colr(l.border, 'color', 'Colour'))));
       }
+
+      if (l.t === 'text') {
+        f.push(h('div', { class: 'cc-sub' }, h('b', {}, 'Long names'), row(selc(l, 'fit', 'When too long', [['wrap', 'Wrap onto lines'], ['shrink', 'Shrink to fit']], true), num(l, 'ls', 'Letter space', -5, 40))),
+          h('div', { class: 'cc-sub' }, h('b', {}, 'Gradient text'), l.g2 ? row(colr(l, 'g2', 'Colour 2'), num(l, 'gang', 'Angle', 0, 360), btn('Remove', () => { l.g2 = ''; commit(); paintAll(); })) : btn('Add a second colour', () => { l.g2 = '#ffd23f'; l.gang = 90; commit(); paintAll(); })));
+      } else if (l.t === 'image') {
+        l.filt = l.filt || { gray: 0, blur: 0, bright: 100 };
+        const shapes = [['circle', 'Circle'], ['rounded', 'Rounded'], ['square', 'Square']].concat(['star5', 'heart', 'hexagon', 'octagon', 'diamond', 'shield', 'cloud', 'flower', 'badge', 'burst', 'blob'].filter((k) => DATA.shapes && DATA.shapes[k]).map((k) => [k, (DATA.shapes[k].label || k)]));
+        f.push(selc(l, 'shape', 'Cut into', shapes), h('div', { class: 'cc-sub' }, h('b', {}, 'Picture effects'), row(num(l.filt, 'gray', 'Black & white %', 0, 100), num(l.filt, 'blur', 'Blur', 0, 20), num(l.filt, 'bright', 'Brightness %', 40, 180))));
+      } else if (l.t === 'shape') {
+        const kinds = DATA.shapes ? Object.keys(DATA.shapes) : [l.kind];
+        f.push(row(selc(l, 'kind', 'Shape', kinds.map((k) => [k, (DATA.shapes && DATA.shapes[k] && DATA.shapes[k].label) || k]), true), colr(l, 'color', 'Main colour'), colr(l, 'c2', 'Second colour'), num(l, 'alpha', 'Opacity %', 0, 100)), row(chk(l, 'flip', '↔ Flip')));
+      } else if (l.t === 'icon') {
+        f.push(row(selc(l, 'name', 'Icon', DATA.icons.map((k) => [k, k.replace(/_/g, ' ')]), true), chk(l, 'flip', '↔ Flip')));
+      }
+      if (FXLAYERS[l.t]) {
+        l.sh = l.sh || { x: 4, y: 6, b: 10, color: '#000000', a: 0 }; l.gl = l.gl || { s: 14, color: '#ffffff', a: 0 };
+        f.push(h('div', { class: 'cc-sub' }, h('b', {}, 'Shadow'), row(num(l.sh, 'a', 'Strength %', 0, 100), num(l.sh, 'x', 'Across', -60, 60), num(l.sh, 'y', 'Down', -60, 60), num(l.sh, 'b', 'Soft', 0, 60), colr(l.sh, 'color', 'Colour'))),
+          h('div', { class: 'cc-sub' }, h('b', {}, 'Glow'), row(num(l.gl, 'a', 'Strength %', 0, 100), num(l.gl, 's', 'Size', 1, 60), colr(l.gl, 'color', 'Colour'))));
+      }
       return f;
     }
     function layerList() {
       const list = h('div', { class: 'cc-layers', role: 'list' });
       for (let i = c.layers.length - 1; i >= 0; i--) {
-        const l = c.layers[i], label = l.name || (l.t === 'text' ? (l.text || 'Text').slice(0, 22) : l.t === 'image' ? 'Picture ' + (isIcon(l.src) ? '(avatar)' : '') : (l.shape === 'ellipse' ? 'Circle' : 'Box'));
+        const l = c.layers[i], label = l.name || (l.t === 'shape' ? 'Shape: ' + l.kind : l.t === 'icon' ? 'Icon: ' + l.name : l.t === 'text' ? (l.text || 'Text').slice(0, 22) : l.t === 'image' ? 'Picture ' + (isIcon(l.src) ? '(avatar)' : '') : (l.shape === 'ellipse' ? 'Circle' : 'Box'));
         list.append(h('div', { class: 'cc-lr' + (i === sel ? ' on' : '') + (l.hide ? ' off' : ''), role: 'listitem', draggable: dis ? null : 'true',
           onclick: () => { sel = i; paintAll(); },
           ondragstart: (e) => { e.dataTransfer.setData('text/plain', String(i)); }, ondragover: (e) => e.preventDefault(),
@@ -294,28 +394,75 @@ window.rexCard = (function () {
       return list;
     }
     function bgPanel() {
-      const b = c.bg;
-      return h('details', { class: 'cc-bg' }, h('summary', {}, 'Background and size'),
-        h('div', { class: 'cc-fields' }, h('label', { class: 'cc-f wide' }, h('span', {}, 'Size'), h('select', { disabled: dis ? true : null, onchange: (e) => { const s = SIZES.find((x) => x[0] === e.target.value); if (s) { c.w = s[2]; c.h = s[3]; commit(); applyZoom(); paintAll(); } } }, h('option', { value: '' }, c.w + '×' + c.h + ' (change)'), SIZES.map((s) => h('option', { value: s[0] }, s[1])))),
-          selc(b, 'type', 'Background', [['color', 'Solid colour'], ['gradient', 'Gradient'], ['image', 'Picture']], true), colr(b, 'c1', b.type === 'gradient' ? 'Colour 1' : 'Colour'), b.type === 'gradient' ? colr(b, 'c2', 'Colour 2') : null, b.type === 'gradient' ? num(b, 'angle', 'Angle', 0, 360) : null,
-          b.type === 'image' ? txt(b, 'url', 'Picture link (https)', 'https://...') : null, b.type === 'image' ? num(b, 'dim', 'Darken %', 0, 90) : null));
+      const b = c.bg; b.pat = b.pat || { kind: 'none', color: '#ffffff', alpha: 30, size: 40, seed: 7 };
+      const grads = [['#1b2440', '#0b1020'], ['#5b3df5', '#f0568c'], ['#0f3d2e', '#05140f'], ['#2b1055', '#0a0418'], ['#ff7b54', '#6a2c70'], ['#2193b0', '#0b3a66'], ['#a4161a', '#540b0e'], ['#f4f6fb', '#cfd8ea']];
+      return h('div', { class: 'cc-bgp' },
+        h('div', { class: 'cc-fields' }, h('label', { class: 'cc-f wide' }, h('span', {}, 'Card size'), h('select', { disabled: dis ? true : null, onchange: (e) => { const s2 = SIZES.find((x) => x[0] === e.target.value); if (s2) { c.w = s2[2]; c.h = s2[3]; commit(); applyZoom(); paintAll(); } } }, h('option', { value: '' }, c.w + '×' + c.h + ' (change)'), SIZES.map((s2) => h('option', { value: s2[0] }, s2[1])))),
+          selc(b, 'type', 'Background', [['color', 'Solid colour'], ['gradient', 'Gradient'], ['radial', 'Glow (centre)'], ['image', 'Picture']], true), colr(b, 'c1', b.type === 'color' || b.type === 'image' ? 'Colour' : 'Colour 1'), b.type === 'gradient' || b.type === 'radial' ? colr(b, 'c2', 'Colour 2') : null, b.type === 'gradient' ? num(b, 'angle', 'Angle', 0, 360) : null,
+          b.type === 'image' ? txt(b, 'url', 'Picture link (https)', 'https://...') : null, b.type === 'image' ? num(b, 'dim', 'Darken %', 0, 90) : null, b.type === 'image' ? num(b, 'blur', 'Blur', 0, 30) : null, num(b, 'vig', 'Dark edges %', 0, 90)),
+        h('div', { class: 'cc-hd' }, 'Quick colours'), h('div', { class: 'cc-sw' }, grads.map(([x, y]) => h('button', { type: 'button', class: 'cc-swb', disabled: dis ? true : null, style: `background:linear-gradient(135deg,${x},${y})`, 'aria-label': 'Use this gradient', onclick: () => { b.type = 'gradient'; b.c1 = x; b.c2 = y; commit(); paintAll(); } }))),
+        h('div', { class: 'cc-hd' }, 'Pattern'), h('div', { class: 'cc-fields' }, selc(b.pat, 'kind', 'Pattern', PATTERNS, true), b.pat.kind !== 'none' ? colr(b.pat, 'color', 'Colour') : null, b.pat.kind !== 'none' ? num(b.pat, 'alpha', 'Strength %', 0, 100) : null, b.pat.kind !== 'none' ? num(b.pat, 'size', 'Size', 6, 200) : null, b.pat.kind !== 'none' ? num(b.pat, 'seed', 'Shuffle', 1, 9999) : null));
+    }
+    const TABS = [['edit', '✏️ Edit'], ['tpl', '🎨 Templates'], ['el', '⭐ Elements'], ['txt', '🔤 Text'], ['bg', '🌄 Background']];
+    function tabBar() { return h('div', { class: 'cc-tabs', role: 'tablist' }, TABS.map(([k, n]) => h('button', { type: 'button', role: 'tab', class: 'cc-tab' + (tab === k ? ' on' : ''), 'aria-selected': tab === k ? 'true' : 'false', onclick: () => { tab = k; paintSide(); } }, n))); }
+    function thumb(card, w) { const cv = document.createElement('canvas'); const cc = JSON.parse(JSON.stringify(card)); draw(cv, cc); cv.style.width = w + 'px'; cv.style.height = Math.round(w * cc.h / cc.w) + 'px'; return cv; }
+    const mineGet = () => { try { return JSON.parse(localStorage.getItem('rexCardTpls') || '[]'); } catch (e) { return []; } };
+    const mineSet = (a) => { try { localStorage.setItem('rexCardTpls', JSON.stringify(a.slice(0, 20))); } catch (e) { /* storage full */ } };
+    function applyCard(src) {
+      if (dis) return; if (c.layers.length && !confirm('Replace what is on the card with this? You can undo it with Ctrl+Z.')) return;
+      const n = clone(src); c.w = n.w; c.h = n.h; c.bg = n.bg; c.layers = n.layers; sel = -1; commit(); paintAll();
+    }
+    function tplPanel() {
+      const box = h('div', { class: 'cc-lib' });
+      if (!DATA.templates.length) { box.append(h('p', { class: 'muted small' }, 'Loading templates…')); return box; }
+      const mine = mineGet();
+      box.append(h('div', { class: 'cc-hd' }, 'Your templates'), mine.length ? h('div', { class: 'cc-tg' }, mine.map((t, i) => h('div', { class: 'cc-tc' }, h('button', { type: 'button', class: 'cc-tb', disabled: dis ? true : null, onclick: () => applyCard(t.card), title: 'Use ' + t.name }, thumb(t.card, 140), h('span', {}, t.name)), h('button', { type: 'button', class: 'cc-mini', title: 'Delete', onclick: () => { if (confirm('Delete this template?')) { mine.splice(i, 1); mineSet(mine); paintSide(); } } }, '🗑')))) : h('p', { class: 'muted small' }, 'Nothing saved yet.'),
+        btn('💾 Save this card as a template', () => { const n = prompt('Name your template', 'My card'); if (!n) return; mine.unshift({ name: n.slice(0, 30), card: clone(c) }); mineSet(mine); paintSide(); }));
+      ['Normal', 'Christmas', 'Halloween', 'Holidays'].forEach((g) => {
+        box.append(h('div', { class: 'cc-hd' }, g === 'Holidays' ? 'Eid, Diwali, Hanukkah, Holi…' : g));
+        box.append(h('div', { class: 'cc-tg' }, DATA.templates.filter((t) => t.group === g).map((t) => h('button', { type: 'button', class: 'cc-tb', disabled: dis ? true : null, onclick: () => applyCard(t.card), title: t.desc }, thumb(t.card, 140), h('span', {}, t.name)))));
+      });
+      return box;
+    }
+    function elPanel() {
+      const box = h('div', { class: 'cc-lib' });
+      if (!DATA.shapes) { box.append(h('p', { class: 'muted small' }, 'Loading…')); return box; }
+      const q = h('input', { type: 'search', placeholder: 'Search shapes and icons', value: tplQ, class: 'cc-q', oninput: (e) => { tplQ = e.target.value.toLowerCase(); paintGrid(); } });
+      const grid = h('div', {}); box.append(q, grid);
+      function paintGrid() {
+        grid.replaceChildren();
+        const groups = {}; Object.keys(DATA.shapes).forEach((k) => { const sp = DATA.shapes[k]; if (tplQ && !(k + ' ' + sp.label + ' ' + sp.group).toLowerCase().includes(tplQ)) return; (groups[sp.group] = groups[sp.group] || []).push(k); });
+        Object.keys(groups).forEach((g) => { grid.append(h('div', { class: 'cc-hd' }, g), h('div', { class: 'cc-eg' }, groups[g].map((k) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); shapeFill(x, k, 4, 4, 56, 56, DATA.shapes[k].da, DATA.shapes[k].db, false); return h('button', { type: 'button', class: 'cc-eb', title: DATA.shapes[k].label || k, disabled: dis ? true : null, onclick: () => add('shape', k) }, cv); })));  });
+        const ics = DATA.icons.filter((k) => !tplQ || k.includes(tplQ));
+        if (ics.length) grid.append(h('div', { class: 'cc-hd' }, 'Rex icons'), h('div', { class: 'cc-eg' }, ics.map((k) => h('button', { type: 'button', class: 'cc-eb', title: k.replace(/_/g, ' '), disabled: dis ? true : null, onclick: () => add('icon', k) }, h('img', { src: '/img/emoji/rexf_' + k + '.svg', alt: k, loading: 'lazy' })))));
+        grid.append(h('div', { class: 'cc-hd' }, 'Basics'), h('div', { class: 'cc-row' }, btn('▭ Box', () => add('rect')), btn('⬤ Circle', () => add('ellipse')), btn('🖼️ Picture', () => add('image'))));
+      }
+      paintGrid(); return box;
+    }
+    const VARS = [['{user.name}', 'Their name'], ['{user}', 'Mention'], ['{server}', 'Server name'], ['{member_number}', 'Member number'], ['{server.members}', 'Member count'], ['{target.name}', 'Second person'], ['{date}', 'Date']];
+    const PRESETS = [['Title', { text: 'Your title', size: 72, bold: true, font: 'poppins' }], ['Subtitle', { text: 'A short line about it', size: 30, bold: false, font: 'sans', color: '#c9d3ea' }], ['Big number', { text: '#{member_number}', size: 120, bold: false, font: 'bebas' }], ['Script', { text: 'Welcome {user.name}', size: 64, bold: false, font: 'pacifico' }], ['Gold', { text: 'Welcome {user.name}', size: 64, bold: true, font: 'playfair', color: '#fff1b8', g2: '#c9a94b', gang: 90 }], ['Neon', { text: 'WELCOME', size: 64, bold: false, font: 'bebas', color: '#ff2bd6', gl: { s: 14, color: '#ff2bd6', a: 70 }, ls: 4 }], ['Spooky', { text: 'Welcome {user.name}', size: 64, bold: false, font: 'creepster', color: '#ff8a1f', sh: { x: 3, y: 5, b: 8, color: '#000000', a: 60 } }], ['Christmas', { text: 'Merry Christmas {user.name}!', size: 60, bold: true, font: 'xmas', color: '#ffffff', sh: { x: 3, y: 5, b: 8, color: '#000000', a: 50 } }]];
+    function txtPanel() {
+      const l = c.layers[sel];
+      return h('div', { class: 'cc-lib' }, h('div', { class: 'cc-hd' }, 'Add text'), h('div', { class: 'cc-chips' }, PRESETS.map(([n, o2]) => h('button', { type: 'button', class: 'cc-chip', disabled: dis ? true : null, onclick: () => { add('text'); Object.assign(c.layers[sel], clone(o2)); commit(); paintAll(); } }, n))),
+        h('div', { class: 'cc-hd' }, 'Insert a variable' + (l && l.t === 'text' ? '' : ' (select a text first)')), h('div', { class: 'cc-chips' }, VARS.map(([v, n]) => h('button', { type: 'button', class: 'cc-chip', title: n, disabled: dis || !(l && l.t === 'text') ? true : null, onclick: () => { l.text = (l.text || '') + (l.text ? ' ' : '') + v; commit(); paintAll(); } }, v))),
+        h('p', { class: 'muted small' }, 'Variables are filled in for each person when the card is sent. A picture set to {user_icon} shows their avatar.'));
     }
     function paintSide() {
       fieldRefs.length = 0; const l = c.layers[sel];
-      side.replaceChildren(h('div', { class: 'cc-hd' }, 'Layers', h('span', { class: 'muted small' }, ' (top first, drag to reorder)')), layerList(),
+      if (tab !== 'edit') { side.replaceChildren(tabBar(), tab === 'tpl' ? tplPanel() : tab === 'el' ? elPanel() : tab === 'txt' ? txtPanel() : bgPanel()); return; }
+      side.replaceChildren(tabBar(), h('div', { class: 'cc-hd' }, 'Layers', h('span', { class: 'muted small' }, ' (top first, drag to reorder)')), layerList(),
         l ? h('div', { class: 'cc-props' }, h('div', { class: 'cc-hd' }, ICON[l.t] + ' ' + NAME[l.t] + ' settings'),
           h('div', { class: 'cc-fields' }, txtName(l)), row(num(l, 'x', 'X', -2000, 4000), num(l, 'y', 'Y', -2000, 4000), l.t === 'text' ? null : num(l, 'w', 'Width', 1, 2000), l.t === 'text' ? null : num(l, 'h', 'Height', 1, 2000), num(l, 'rot', 'Turn °', -180, 180), num(l, 'op', 'Fade %', 0, 100)),
-          ...propsFor(l), h('div', { class: 'cc-row' }, btn('Copy', dupe, '', 'Duplicate (Ctrl+D)'), btn('Delete', del, 'bad', 'Delete (Del)'), btn('▲ Forward', () => order(1)), btn('▼ Back', () => order(-1)))) : h('p', { class: 'muted small cc-hint' }, 'Click something on the card to edit it. Drag to move, use the dots to resize, the top dot to turn it. Double-click a picture to crop it.'),
-        bgPanel());
+          ...propsFor(l), h('div', { class: 'cc-row' }, btn('Copy', dupe, '', 'Duplicate (Ctrl+D)'), btn('Delete', del, 'bad', 'Delete (Del)'), btn('▲ Forward', () => order(1)), btn('▼ Back', () => order(-1)))) : h('p', { class: 'muted small cc-hint' }, 'Click something on the card to edit it. Drag to move, use the dots to resize, the top dot to turn it. Use the tabs above for templates, shapes, icons, text styles and the background.'));
     }
     const txtName = (l) => h('label', { class: 'cc-f wide' }, h('span', {}, 'Layer name (optional)'), h('input', { type: 'text', maxlength: 30, value: l.name || '', disabled: dis ? true : null, oninput: (e) => { l.name = e.target.value; }, onchange: () => { commit(); paintSide(); } }));
     function paintBar() {
       const zl = h('span', { class: 'cc-zl' }, '100%');
-      bar.replaceChildren(btn('+ Text', () => add('text')), btn('+ Picture', () => add('image')), btn('+ Box', () => add('rect')), btn('+ Circle', () => add('ellipse')), h('span', { class: 'cc-sp' }),
+      bar.replaceChildren(btn('+ Text', () => add('text')), btn('+ Picture', () => add('image')), btn('⭐ Elements', () => { tab = 'el'; paintSide(); }), btn('🎨 Templates', () => { tab = 'tpl'; paintSide(); }), h('span', { class: 'cc-sp' }),
         btn('↶', () => { if (hi > 0) restore(hi - 1); }, '', 'Undo (Ctrl+Z)'), btn('↷', () => { if (hi < hist.length - 1) restore(hi + 1); }, '', 'Redo (Ctrl+Y)'), h('span', { class: 'cc-sp' }),
         h('span', { class: 'cc-al' }, btn('⇤', () => alignTo('l'), '', 'Align left'), btn('↔', () => alignTo('c'), '', 'Centre across'), btn('⇥', () => alignTo('r'), '', 'Align right'), btn('⤒', () => alignTo('t'), '', 'Align top'), btn('↕', () => alignTo('m'), '', 'Centre down'), btn('⤓', () => alignTo('b'), '', 'Align bottom')),
-        h('span', { class: 'cc-sp' }), h('button', { type: 'button', class: 'btn ghost sm', onclick: () => setZoom(zoom / 1.2), title: 'Zoom out' }, '−'), zl, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => setZoom(zoom * 1.2), title: 'Zoom in' }, '+'), h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { fit = true; applyZoom(); } }, 'Fit'));
-      if (dis) bar.querySelectorAll('button').forEach((b) => { if (!b.textContent.match(/[−+]|Fit/)) b.disabled = true; });
+        h('span', { class: 'cc-sp' }), h('button', { type: 'button', class: 'btn ghost sm', onclick: () => setZoom(zoom / 1.2), title: 'Zoom out' }, '−'), zl, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => setZoom(zoom * 1.2), title: 'Zoom in' }, '+'), h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { fit = true; applyZoom(); } }, 'Fit'), h('button', { type: 'button', class: 'btn ghost sm', title: 'Full screen', onclick: () => { wrap.classList.toggle('cc-full'); document.body.classList.toggle('cc-noscroll', wrap.classList.contains('cc-full')); fit = true; setTimeout(applyZoom, 30); } }, '⛶'));
+      if (dis) bar.querySelectorAll('button').forEach((b) => { if (!b.textContent.match(/[−+⛶]|Fit/)) b.disabled = true; });
     }
     function paintAll() { paintSide(); redraw(); applyZoom(); }
 
