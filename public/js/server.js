@@ -58,6 +58,7 @@
       case 'levelroles': return (v || []).length + ' reward(s)';
       case 'creators': return (v || []).length + ' creator(s)';
       case 'card': return v && v.layers && v.layers.length ? 'Image card on' : 'Off';
+      case 'airules': return (v || []).length + ' rule(s)';
       case 'text': case 'url': { const s = String(v); return '"' + (s.length > 120 ? s.slice(0, 117) + '...' : s) + '"'; }
       default: return String(v);
     }
@@ -437,6 +438,7 @@
       case 'applyforms': return applyForms(spec, locked);
       case 'roles': return rolesControl(spec, locked);
       case 'card': return cardControl(spec, locked);
+      case 'airules': return window.rexRules.control({ value: draft[spec.key], set: (v) => set(spec.key, v), locked, guild, api });
       case 'channels': return channelsControl(spec, locked);
       case 'levelroles': return levelRolesControl(spec, locked);
       case 'creators': return window.rexCreators.control({ spec, locked, draft, set, guild, gid, tierOn, dirtyKeys });
@@ -488,7 +490,7 @@
   }
   function settingRow(spec, sectionLock) {
     const reason = sectionLock || lockReason(spec), locked = !!reason;
-    const wide = spec.type === 'tpanels' || spec.type === 'appealcfg' || spec.type === 'tickettypes' || spec.type === 'ticketpanels' || spec.type === 'applyforms' || spec.type === 'card' || spec.type === 'channels' || spec.type === 'levelroles' || spec.type === 'roles' || (spec.type === 'text' && spec.multiline) || spec.key === 'ai_automod.setup_done';
+    const wide = spec.type === 'tpanels' || spec.type === 'appealcfg' || spec.type === 'tickettypes' || spec.type === 'ticketpanels' || spec.type === 'applyforms' || spec.type === 'card' || spec.type === 'airules' || spec.type === 'channels' || spec.type === 'levelroles' || spec.type === 'roles' || (spec.type === 'text' && spec.multiline) || spec.key === 'ai_automod.setup_done';
     return h('div', { class: 'set-row' + (locked ? ' locked' : '') + (wide ? ' wide' : '') },
       h('div', {}, h('label', { class: 'name', for: 'f-' + spec.key }, nameLine(spec, sectionLock)), h('div', { class: 'desc' }, spec.description),
         hintFor(spec) ? h('div', { class: 'hint' }, hintFor(spec)) : null,
@@ -692,6 +694,7 @@
       { n: 'Stop new bots', d: 'Strips a new bot\'s permissions until a moderator allows it.', sec: 'protection', tier: 'premium', key: 'bot_gate_enabled' },
       { n: 'Honeypot', d: 'A trap channel that catches bots and spammers.', sec: 'protection', tier: 'premium', on: (d) => !!d.honeypot_channel },
       { n: 'AI automod', d: 'Catches swear-dodging and redirects buying and selling.', sec: 'aimod', tier: 'ultra', key: 'ai_automod.enabled' },
+      { n: 'AI rules', d: 'Write your own rules in plain English and the AI builds them.', sec: 'airules', tier: 'ultra', key: 'ai_rules.enabled' },
       { n: 'Security alerts and logs', d: 'New-account, join-burst, channel and role delete alerts, and edit and delete logs.', sec: 'ultra', tier: 'ultra', on: (d) => !!(d['ultra_options.raid_alerts'] || d['ultra_options.new_account_alerts'] || d['ultra_options.channel_delete_alerts'] || d['ultra_options.message_delete_logs']) },
       { n: 'Music', d: 'Free music in a voice channel with a control panel. Start it with /music-setup in Discord.', sec: 'music', tier: 'free' },
       { n: 'Audit watch', d: 'Handles bans, kicks and timeouts made without Rex.', sec: 'appeals', tier: 'free', key: 'audit_handling' },
@@ -1047,7 +1050,7 @@
   }
   const GROUPS = [
     ['Getting started', ['quicksetup', 'modules', 'welcome', 'verification']],
-    ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'ultra']],
+    ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'airules', 'ultra']],
     ['Logs & reports', ['logs', 'transcripts']],
     ['Support', ['tickets', 'modapps']],
     ['Community', ['levels', 'community', 'invites', 'music', 'alerts', 'roblox']],
@@ -1062,7 +1065,7 @@
     welcome: (d) => !!d.welcome_channel, logs: (d) => !!(d.modlog || d.serverlog), tickets: (d) => !!d.ticket_category, modapps: (d) => !!d.mod_applications_enabled,
     appeals: (d) => !!d.appeals_enabled, levels: (d) => !!d.levels_enabled, community: (d) => !!(d.economy_enabled || d.games_enabled || d.invite_tracker),
     alerts: (d) => !!d.alerts_channel, verification: (d) => !!d.verification_channel, protection: (d) => !!(d.anti_spam || d.anti_link),
-    guardian: (d) => !!(d.guard_raid || d.guard_betray), aimod: (d) => !!d['ai_automod.enabled'], analytics: (d) => !!d.stats_channel, roblox: (d) => !!(d.roblox_levelup_stat || d.roblox_levelup_amount || d.roblox_verify_amount),
+    guardian: (d) => !!(d.guard_raid || d.guard_betray), aimod: (d) => !!d['ai_automod.enabled'], airules: (d) => !!d['ai_rules.enabled'], analytics: (d) => !!d.stats_channel, roblox: (d) => !!(d.roblox_levelup_stat || d.roblox_levelup_amount || d.roblox_verify_amount),
   };
   const modOn = (id) => !MODULE_ON[id] || MODULE_ON[id](draft);
   const modLocked = (sec) => sec.tier !== 'free' && !tierOn(sec.tier);

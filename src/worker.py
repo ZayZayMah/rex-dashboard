@@ -1245,6 +1245,30 @@ class Default(WorkerEntrypoint):
                 raise
             except Exception as err:
                 return json_response({"ok": False, "reason": "error", "message": "My brain tripped just now. Try again in a minute, or edit the settings below by hand.", "detail": type(err).__name__})
+        if path == "/api/ai/airules-compile" and method == "POST":
+            import ai
+            self.check_mutation(request, url, session)
+            raw = await self.read_json(request, 16 * 1024)
+            gid = str(raw.get("gid") or "")
+            access = self.guild_access(session, gid)
+            guild = await self.store.get("guild:" + gid)
+            if not guild:
+                raise HttpError(404, "bot_not_in_server", "REX is not in that server yet.")
+            if not access["admin"] and not self.owner_mode(session):
+                raise HttpError(403, "forbidden", "You need the Administrator permission to build AI rules.")
+            if not self.owner_mode(session) and not tier_active(guild, "ultra"):
+                raise HttpError(403, "needs_ultra", "AI rules need REX Ultra on this server.")
+            if rate_limited("airules:" + str(session["user"]["id"]), 6, 60):
+                raise HttpError(429, "slow_down", "Slow down a little. Try again in a minute.")
+            text = clean_str(raw.get("text"), 3000)
+            if len(text) < 8:
+                raise HttpError(400, "bad_request", "Write at least one rule first.")
+            try:
+                return json_response(await ai.airules_compile(self, guild, text))
+            except HttpError:
+                raise
+            except Exception as err:
+                return json_response({"ok": False, "reason": "error", "message": "My brain tripped just now. Try again in a minute.", "detail": type(err).__name__})
         if path == "/api/me" and method == "GET":
             await self.note_user(session)
             await features.deliver_pending(self, session["user"]["id"], url)
