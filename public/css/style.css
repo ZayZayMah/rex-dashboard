@@ -1375,3 +1375,8 @@ body.cc-noscroll { overflow: hidden; }
   .toasts { left: 12px; right: 12px; bottom: auto; top: calc(12px + env(safe-area-inset-top)); justify-items: center; }
   .toast { max-width: 100%; }
 }
+
+/* the Christmas / Halloween themes repaint .savebar with a dark plate and beat the green pill - force it so it is always readable */
+html .savebar[data-state='done'], html[data-theme] .savebar[data-state='done'] { background: linear-gradient(135deg, #7ff0b8, #3fbf86) !important; color: #03210f !important; border-color: rgba(255, 255, 255, .5) !important; text-shadow: none; }
+html .savebar[data-state='done'] #savecount, html .savebar[data-state='saving'] #savecount { color: inherit; font-weight: 800; opacity: 1; }
+html .savebar[data-state='saving'], html[data-theme] .savebar[data-state='saving'] { background: var(--plate2, #1a2233) !important; color: #fff !important; }
