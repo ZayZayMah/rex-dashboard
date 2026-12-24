@@ -185,7 +185,7 @@ window.rexCard = (function () {
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const NAME = { text: 'Text', image: 'Picture', rect: 'Box', shape: 'Shape', icon: 'Icon' };
   const ICON = { text: '🔤', image: '🖼️', rect: '▭', shape: '⬟', icon: '⭐' };
-  LAYER.shape = (kind) => ({ t: 'shape', kind: kind || 'star5', x: 0, y: 0, w: 160, h: 160, color: (DATA.shapes && DATA.shapes[kind || 'star5'] || {}).da || '#ffd23f', c2: (DATA.shapes && DATA.shapes[kind || 'star5'] || {}).db || '#ff9f1c', alpha: 100, flip: false, rot: 0, op: 100 });
+  LAYER.shape = (kind) => { const sp0 = (DATA.shapes && DATA.shapes[kind || 'star5']) || {}, ar = sp0.ar || 1, wide = ar > 2; const h0 = wide ? Math.round(500 / ar) : 160, w0 = wide ? 500 : Math.round(160 * ar); return ({ t: 'shape', kind: kind || 'star5', x: 0, y: 0, w: w0, h: h0, color: (DATA.shapes && DATA.shapes[kind || 'star5'] || {}).da || '#ffd23f', c2: (DATA.shapes && DATA.shapes[kind || 'star5'] || {}).db || '#ff9f1c', alpha: 100, flip: false, rot: 0, op: 100  }); };
   LAYER.icon = (name) => ({ t: 'icon', name: name || 'party', x: 0, y: 0, w: 96, h: 96, flip: false, rot: 0, op: 100 });
   const FXLAYERS = { text: 1, image: 1, rect: 1, shape: 1, icon: 1 };
 
@@ -445,7 +445,7 @@ window.rexCard = (function () {
       function paintGrid() {
         grid.replaceChildren();
         const groups = {}; Object.keys(DATA.shapes).forEach((k) => { const sp = DATA.shapes[k]; if (tplQ && !(k + ' ' + sp.label + ' ' + sp.group).toLowerCase().includes(tplQ)) return; (groups[sp.group] = groups[sp.group] || []).push(k); });
-        Object.keys(groups).forEach((g) => { grid.append(h('div', { class: 'cc-hd' }, g), h('div', { class: 'cc-eg' }, groups[g].map((k) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); shapeFill(x, k, 4, 4, 56, 56, DATA.shapes[k].da, DATA.shapes[k].db, false); return h('button', { type: 'button', class: 'cc-eb', title: DATA.shapes[k].label || k, disabled: dis ? true : null, onclick: () => add('shape', k) }, cv); })));  });
+        Object.keys(groups).forEach((g) => { grid.append(h('div', { class: 'cc-hd' }, g), h('div', { class: 'cc-eg' }, groups[g].map((k) => { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const x = cv.getContext('2d'); const ar = DATA.shapes[k].ar || 1, sw = ar >= 1 ? 56 : Math.round(56 * ar), sh2 = ar >= 1 ? Math.round(56 / ar) : 56; shapeFill(x, k, (64 - sw) / 2, (64 - sh2) / 2, sw, sh2, DATA.shapes[k].da, DATA.shapes[k].db, false); return h('button', { type: 'button', class: 'cc-eb', title: DATA.shapes[k].label || k, disabled: dis ? true : null, onclick: () => add('shape', k) }, cv); })));  });
         const ics = DATA.icons.filter((k) => !tplQ || k.includes(tplQ));
         if (ics.length) grid.append(h('div', { class: 'cc-hd' }, 'Rex icons'), h('div', { class: 'cc-eg' }, ics.map((k) => h('button', { type: 'button', class: 'cc-eb', title: k.replace(/_/g, ' '), disabled: dis ? true : null, onclick: () => add('icon', k) }, h('img', { src: '/img/emoji/rexf_' + k + '.svg', alt: k, loading: 'lazy' })))));
         grid.append(h('div', { class: 'cc-hd' }, 'Basics'), h('div', { class: 'cc-row' }, btn('▭ Box', () => add('rect')), btn('⬤ Circle', () => add('ellipse')), btn('🖼️ Picture', () => add('image'))));
