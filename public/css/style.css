@@ -1365,3 +1365,13 @@ body.cc-noscroll { overflow: hidden; }
 .cc-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
 .cc-chipb{border:1px solid var(--line,#3a3f5a);background:transparent;color:inherit;border-radius:999px;padding:5px 12px;font-size:.85rem;cursor:pointer}
 .cc-chipb.on{background:var(--accent,#7c9cff);color:#fff;border-color:transparent}
+
+/* save confirmation: one tidy pill that stays readable while it slides away; toasts never sit on top of it on phones */
+.savebar[data-state] { flex-wrap: nowrap; white-space: nowrap; justify-content: center; border-radius: 999px; padding: 13px 26px; font-size: 16px; letter-spacing: .01em; min-width: 0; }
+.savebar[data-state='done'] { background: linear-gradient(135deg, #6fe0a8, #3fbf86); border-color: rgba(255, 255, 255, .35); color: #04210f; box-shadow: 0 0 0 5px rgba(95, 211, 154, .22), 0 18px 44px rgba(0, 0, 0, .55); }
+.savebar[data-state='done'] #savecount::before { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #04210f; color: #8ff0c0; font-size: 13px; vertical-align: 1px; }
+.savebar[data-state='saving'] { color: var(--text); }
+@media (max-width: 720px) {
+  .toasts { left: 12px; right: 12px; bottom: auto; top: calc(12px + env(safe-area-inset-top)); justify-items: center; }
+  .toast { max-width: 100%; }
+}

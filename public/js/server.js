@@ -1206,7 +1206,7 @@
   let flashTimer = null;
   function flashBar(text, kind, ms) {
     clearTimeout(flashTimer); savebar.dataset.state = kind; savebar.querySelector('#savecount').textContent = text; savebar.classList.add('show');
-    if (ms) flashTimer = setTimeout(() => { delete savebar.dataset.state; refreshBar(); }, ms);
+    if (ms) flashTimer = setTimeout(() => { if (!dirtyKeys().length) savebar.classList.remove('show'); setTimeout(() => { if (savebar.dataset.state === kind) { delete savebar.dataset.state; refreshBar(); } }, 380); }, ms);
   }
   function refreshBar() {
     if (savebar.dataset.state) return;
@@ -1259,7 +1259,7 @@
       adopt(server, inFlight);
       if (had && !pending.length) {
         const first = results[0];
-        if (first && Object.keys(first.errors || {}).length) toast('Rex rejected part of that change. Open the activity log.', 'bad'); else { toast('Rex applied your changes.', 'good'); flashBar('Saved and applied', 'done', 2600); }
+        if (first && Object.keys(first.errors || {}).length) toast('Rex rejected part of that change. Open the activity log.', 'bad'); else flashBar('Saved and applied', 'done', 2600);
       }
       const y = window.scrollY; drawConsole(); if (had !== pending.length) { show(current, true); window.scrollTo(0, y); }
     } catch (e) { /* retry */ }
