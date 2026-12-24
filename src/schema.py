@@ -178,7 +178,7 @@ def validate_value(spec, raw, guild):
     if kind == "card":
         if raw in (None, "", {}):
             return {}
-        if not isinstance(raw, dict) or len(json.dumps(raw, separators=(",", ":"))) > 20000:
+        if not isinstance(raw, dict) or len(json.dumps(raw, separators=(",", ":"))) > 60000:
             raise ValueError(f"{label} is too large or invalid.")
         return raw
 

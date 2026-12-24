@@ -419,6 +419,9 @@ def sanitize_guild(raw):
     if isinstance(raw.get("values"), dict):
         for key, value in list(raw["values"].items())[:200]:
             if isinstance(key, str) and len(key) <= 80:
+                if isinstance(value, dict) and key.endswith("_card") and isinstance(value.get("layers"), list) and len(json.dumps(value, separators=(",", ":"))) < 60000:
+                    values[key] = value   # an image card (welcome / goodbye / boost) is kept whole so the website can open it again
+                    continue
                 values[key] = value if (key in ("premium_ticket_panels", "ticket_panels", "application_forms", "builder_commands", "builder_events", "level_roles") or (isinstance(value, list) and value and all(isinstance(x, dict) for x in value[:5]))) and isinstance(value, list) and len(json.dumps(value)) < 400000 else sanitize_value(value)
     return {
         "id": gid,

@@ -292,9 +292,17 @@ window.rexCard = (function () {
       }
       redraw(); paintHandles(); syncFields();
     });
-    const end = () => { if (drag && drag.moved) commit(); drag = null; over.querySelectorAll('.cc-guide').forEach((n) => n.remove()); };
+    let lastTap = { t: 0, i: -2 };
+    let lastEdit = 0;
+    function editText(i) { const l = c.layers[i]; if (!l || l.t !== 'text' || dis || Date.now() - lastEdit < 800) return; lastEdit = Date.now(); const t = prompt('Edit the text (you can use {user.name}, {server} and the other variables)', l.text); if (t != null) { l.text = t.slice(0, 220); commit(); paintAll(); } lastEdit = Date.now(); }
+    const end = (ev) => {
+      if (drag && !drag.moved && ev && ev.type === 'pointerup' && ev.pointerType !== 'mouse' && drag.kind === 'move') { /* touch: a quick second tap on the same thing edits it */
+        const now = Date.now(), i = c.layers.indexOf(drag.l);
+        if (lastTap.i === i && now - lastTap.t < 450) { lastTap = { t: 0, i: -2 }; if (drag.l.t === 'text') { drag = null; editText(i); return; } if (drag.l.t === 'image') { drag = null; cropMode(c.layers[i]); return; } } else lastTap = { t: now, i };
+      }
+      if (drag && drag.moved) commit(); drag = null; over.querySelectorAll('.cc-guide').forEach((n) => n.remove()); };
     over.addEventListener('pointerup', end); over.addEventListener('pointercancel', end);
-    over.addEventListener('dblclick', (ev) => { const i = hit(...canvasPt(ev)); if (i >= 0 && c.layers[i].t === 'text') { const t = prompt('Text', c.layers[i].text); if (t != null) { c.layers[i].text = t.slice(0, 220); commit(); paintAll(); } } else if (i >= 0 && c.layers[i].t === 'image') cropMode(c.layers[i]); });
+    over.addEventListener('dblclick', (ev) => { const i = hit(...canvasPt(ev)); if (i >= 0 && c.layers[i].t === 'text') editText(i); else if (i >= 0 && c.layers[i].t === 'image') cropMode(c.layers[i]); });
     over.addEventListener('keydown', (ev) => {
       if (dis) return; const l = c.layers[sel], k = ev.key;
       if ((ev.ctrlKey || ev.metaKey) && k.toLowerCase() === 'z') { ev.preventDefault(); if (ev.shiftKey) { if (hi < hist.length - 1) restore(hi + 1); } else if (hi > 0) restore(hi - 1); return; }
@@ -354,7 +362,7 @@ window.rexCard = (function () {
       const f = [];
       if (l.t === 'text') {
         l.plate = l.plate || { on: false, color: '#000000', alpha: 55, pad: 14, radius: 12 }; l.stroke = l.stroke || { width: 0, color: '#000000' };
-        f.push(txt(l, 'text', 'Text', 'Welcome {user.name}!', true), row(num(l, 'size', 'Size', 8, 220), colr(l, 'color', 'Colour'), selc(l, 'font', 'Font', FONTLIST.map((f) => [f[0], f[1]]), true), selc(l, 'align', 'Align (needs a width)', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']])),
+        f.push(btn('✏️ Edit text', () => editText(c.layers.indexOf(l)), '', 'Type new text for this'), txt(l, 'text', 'Text', 'Welcome {user.name}!', true), row(num(l, 'size', 'Size', 8, 220), colr(l, 'color', 'Colour'), selc(l, 'font', 'Font', FONTLIST.map((f) => [f[0], f[1]]), true), selc(l, 'align', 'Align (needs a width)', [['left', 'Left'], ['center', 'Centre'], ['right', 'Right']])),
           row(num(l, 'w', 'Width (0 = auto)', 0, 1400), num(l, 'lh', 'Line height %', 80, 250)), row(chk(l, 'bold', 'Bold'), chk(l, 'shadow', 'Shadow'), chk(l, 'upper', 'CAPITALS')),
           h('div', { class: 'cc-sub' }, h('b', {}, 'Outline'), row(num(l.stroke, 'width', 'Thickness', 0, 20), colr(l.stroke, 'color', 'Colour'))),
           h('div', { class: 'cc-sub' }, chk(l.plate, 'on', 'Background behind the text (keeps it readable)', true), l.plate.on ? row(colr(l.plate, 'color', 'Colour'), num(l.plate, 'alpha', 'Opacity %', 0, 100), num(l.plate, 'pad', 'Padding', 0, 80), num(l.plate, 'radius', 'Corners', 0, 80)) : null));
