@@ -474,7 +474,7 @@
         return;
       }
       host.dataset.open = '1';
-      const ed = window.rexCard.editor(JSON.parse(JSON.stringify(draft[spec.key] || {})), { dis: locked, onchange: (c) => set(spec.key, JSON.parse(JSON.stringify(c))) });
+      const ed = window.rexCard.editor(JSON.parse(JSON.stringify(draft[spec.key] || {})), { dis: locked, kind: String(spec.key).replace('_card', ''), onchange: (c) => set(spec.key, JSON.parse(JSON.stringify(c))) });
       host.replaceChildren(ed, h('button', { type: 'button', class: 'btn ghost sm', disabled: locked ? true : null, onclick: () => { set(spec.key, {}); delete host.dataset.open; paint(); } }, 'Remove the card'));
     };
     paint(); return host;

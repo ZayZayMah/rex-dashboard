@@ -198,7 +198,7 @@ window.rexCard = (function () {
     const side = h('div', { class: 'cc-side' }), bar = h('div', { class: 'cc-bar' });
     const wrap = h('div', { class: 'cc cardedit' }, bar, h('div', { class: 'cc-main' }, stage, side));
     const guides = [];
-    let tab = 'edit', tplQ = '';
+    let tab = 'edit', tplQ = '', tplKind = (o && o.kind) || 'all';
 
     const redraw = () => draw(canvas, c);
     onData(() => { redraw(); if (tab !== 'edit') paintSide(); });
@@ -431,9 +431,13 @@ window.rexCard = (function () {
       const mine = mineGet();
       box.append(h('div', { class: 'cc-hd' }, 'Your templates'), mine.length ? h('div', { class: 'cc-tg' }, mine.map((t, i) => h('div', { class: 'cc-tc' }, h('button', { type: 'button', class: 'cc-tb', disabled: dis ? true : null, onclick: () => applyCard(t.card), title: 'Use ' + t.name }, thumb(t.card, 140), h('span', {}, t.name)), h('button', { type: 'button', class: 'cc-mini', title: 'Delete', onclick: () => { if (confirm('Delete this template?')) { mine.splice(i, 1); mineSet(mine); paintSide(); } } }, '🗑')))) : h('p', { class: 'muted small' }, 'Nothing saved yet.'),
         btn('💾 Save this card as a template', () => { const n = prompt('Name your template', 'My card'); if (!n) return; mine.unshift({ name: n.slice(0, 30), card: clone(c) }); mineSet(mine); paintSide(); }));
-      ['Normal', 'Christmas', 'Halloween', 'Holidays'].forEach((g) => {
-        box.append(h('div', { class: 'cc-hd' }, g === 'Holidays' ? 'Eid, Diwali, Hanukkah, Holi…' : g));
-        box.append(h('div', { class: 'cc-tg' }, DATA.templates.filter((t) => t.group === g).map((t) => h('button', { type: 'button', class: 'cc-tb', disabled: dis ? true : null, onclick: () => applyCard(t.card), title: t.desc }, thumb(t.card, 140), h('span', {}, t.name)))));
+      const kinds = [['all', 'All'], ['welcome', 'Welcome'], ['boost', 'Boost'], ['leave', 'Leave']];
+      box.append(h('div', { class: 'cc-chips' }, kinds.map(([k, n]) => h('button', { type: 'button', class: 'cc-chipb' + (tplKind === k ? ' on' : ''), onclick: () => { tplKind = k; paintSide(); } }, n))));
+      [['Regular', 'Regular'], ['Christmas', 'Christmas'], ['Halloween', 'Halloween'], ['Holidays', 'Eid, Diwali, Hanukkah, Holi…']].forEach(([g, label]) => {
+        const list = DATA.templates.filter((t) => (t.theme || t.group) === g && (tplKind === 'all' || (t.kind || 'welcome') === tplKind));
+        if (!list.length) return;
+        box.append(h('div', { class: 'cc-hd' }, label + ' (' + list.length + ')'));
+        box.append(h('div', { class: 'cc-tg' }, list.map((t) => h('button', { type: 'button', class: 'cc-tb', disabled: dis ? true : null, onclick: () => applyCard(t.card), title: t.desc }, thumb(t.card, 140), h('span', {}, t.name)))));
       });
       return box;
     }

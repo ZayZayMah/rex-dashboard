@@ -1362,3 +1362,6 @@ body.focus-mode .srv-bar, body.page-studio .srv-bar { display: none !important; 
 body.cc-noscroll { overflow: hidden; }
 .cc-side { align-content: start; grid-auto-rows: max-content; }
 .cc-layers { min-height: 40px; }
+.cc-chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 2px}
+.cc-chipb{border:1px solid var(--line,#3a3f5a);background:transparent;color:inherit;border-radius:999px;padding:5px 12px;font-size:.85rem;cursor:pointer}
+.cc-chipb.on{background:var(--accent,#7c9cff);color:#fff;border-color:transparent}
