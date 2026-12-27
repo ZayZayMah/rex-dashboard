@@ -623,6 +623,8 @@ async def aimod_setup(worker, guild, values, schema_index, history, pending=None
             rules, notes = rr.get("rules") or [], rr.get("notes") or []
         else:
             notes.append(rr.get("message") or "The extra rules could not be built right now.")
+    if wishes and not rules and not clean:
+        say = "I couldn't build that one. " + ((notes[0] if notes else "Try describing it in other words.")[:200])
     out = {"ok": True, "say": say, "done": bool(j.get("done")) and bool(clean or rules), "changes": clean, "rules": rules, "turns_left": max(0, SETUP_USER_TURNS - len(users))}
     if dropped:
         notes.append(f"{dropped} suggestion(s) were ignored because they did not fit Rex's settings.")
@@ -765,6 +767,7 @@ RULES_PROMPT = (
     "Conditions (all must match; put {\"type\":\"any\",\"of\":[...]} for 'or', {\"type\":\"not\",\"of\":[...]} for 'none of'): "
     "contains{words:[...],whole:bool} has_link{} has_invite{} mentions_gte{n} has_attachment{} caps_gte{pct} length_gte{n} account_age_lt{days} member_age_lt{days} "
     "has_role{role} lacks_role{role} status_contains{words:[...]} tag_contains{words:[...]} has_server_tag{} username_contains{words:[...]} "
+    "(has_server_tag{} = has ANY server tag; tag_contains{words:[\"MC\"]} = the tag text contains one of the words.) "
     "ai{question:\"a yes/no question about the message\",sure:\"low|normal|high\"}.\n"
     "Use the free conditions whenever they can do the job (words, links, ages, roles). Use ai ONLY for meaning a word list cannot catch, like 'negative about our service'. "
     "contains already ignores capitals, stretched letters (haaate), and symbols for letters (h4te), so never list spelling tricks. "
@@ -837,7 +840,47 @@ def _plurals(words):
     return out[:20]
 
 
+_ACT_ALIAS = {"kick": "kick", "kickmember": "kick", "kickuser": "kick", "removemember": "kick", "ban": "ban", "banmember": "ban", "banuser": "ban",
+              "timeout": "timeout", "timeoutmember": "timeout", "mute": "timeout", "mutemember": "timeout", "tempmute": "timeout",
+              "deletemessage": "delete_message", "delete": "delete_message", "removemessage": "delete_message", "deletemessages": "delete_recent", "deleterecent": "delete_recent", "purge": "delete_recent",
+              "dm": "dm", "senddm": "dm", "directmessage": "dm", "addrole": "add_role", "giverole": "add_role", "assignrole": "add_role", "grantrole": "add_role",
+              "removerole": "remove_role", "takerole": "remove_role", "revokerole": "remove_role", "reply": "reply", "sendmessage": "reply", "respond": "reply",
+              "log": "log", "notify": "log", "logaction": "log"}
+_COND_ALIAS = {"servertag": "has_server_tag", "hasservertag": "has_server_tag", "hastag": "has_server_tag", "tagcontains": "tag_contains", "servertagcontains": "tag_contains",
+               "hasrole": "has_role", "lacksrole": "lacks_role", "norole": "lacks_role", "statuscontains": "status_contains", "customstatuscontains": "status_contains",
+               "messagecontains": "contains", "contains": "contains", "haslink": "has_link", "hasinvite": "has_invite", "usernamecontains": "username_contains"}
+
+
+def _alias(kind, t):
+    key = re.sub(r"[^a-z]", "", str(t or "").lower())
+    return (_ACT_ALIAS if kind == "act" else _COND_ALIAS).get(key)
+
+
+def _fix_types(r):
+    """The weak model sometimes says kick_member or server_tag: map those to Rex's real action and condition names."""
+    for a in (r.get("do") if isinstance(r.get("do"), list) else []):
+        if isinstance(a, dict) and a.get("type"):
+            a["type"] = _alias("act", a["type"]) or a["type"]
+            if a["type"] == "timeout" and not a.get("minutes"):
+                a["minutes"] = 60
+    def walk(cs):
+        for c in cs or []:
+            if isinstance(c, dict):
+                c["type"] = _alias("cond", c.get("type")) or c.get("type")
+                if c["type"] == "has_server_tag" and c.get("words"):
+                    c["type"] = "tag_contains"                # a named tag (like MC) is a tag check, not "has any tag"
+                if isinstance(c.get("of"), list):
+                    walk(c["of"])
+    walk(r.get("all") if isinstance(r.get("all"), list) else [])
+    return r
+
+
 def _polish(r):
+    _fix_types(r)
+    return _polish2(r)
+
+
+def _polish2(r):
     """Safety net for the weak model: add singular/plural of topic words, and make 'bad things about X' a topic-plus-sentiment rule so praise is never blocked."""
     conds = r.get("all") if isinstance(r.get("all"), list) else []
     for c in conds:
