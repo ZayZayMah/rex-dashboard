@@ -56,6 +56,7 @@
     function commit() { set(rules.map((r) => Object.assign({}, r))); paint(); }
     function badge(t, cls) { return h('span', { class: 'air-b ' + (cls || '') }, t); }
 
+    const editing = new Set();
     function card(r, i) {
       const warn = [];
       if (usesAI(r.all)) warn.push(badge('Uses AI', 'ai'));
@@ -75,12 +76,37 @@
         ' I confirm this rule may kick or ban people. Staff and owners are never touched.') : null;
       const modeBtn = (m, label) => h('button', { type: 'button', class: 'air-seg' + (r.mode === m ? ' on ' + m : ''), disabled: locked || r.needs_confirm ? true : null,
         onclick: () => { if (m === 'live' && !confirmLive(r)) return; r.mode = m; commit(); } }, label);
+      function editBox() {
+        const nm = h('input', { type: 'text', maxlength: 60, value: r.name, 'aria-label': 'Rule name' });
+        const tx = h('textarea', { rows: 3, maxlength: 600, 'aria-label': 'What this rule should do, in plain English' }, r.source || '');
+        const msg = h('div', { class: 'muted small', role: 'status' });
+        const save = h('button', { type: 'button', class: 'btn sm' }, 'Rebuild with the AI');
+        save.addEventListener('click', async () => {
+          const text = tx.value.trim();
+          const name = nm.value.trim().slice(0, 60);
+          if (text.length < 8) { msg.textContent = 'Describe what the rule should do.'; return; }
+          if (text === (r.source || '').trim()) { r.name = name || r.name; editing.delete(r.id); commit(); return; }
+          save.disabled = true; msg.textContent = 'The AI is rebuilding it...';
+          try {
+            const res = await api('/api/ai/airules-compile', { method: 'POST', body: { gid: guild.id, text } });
+            if (!res.ok) { msg.textContent = res.message || 'The AI is not available right now.'; save.disabled = false; return; }
+            const nr = (res.rules || [])[0];
+            if (!nr) { msg.textContent = (res.notes || []).join(' ') || 'The AI could not turn that into a rule.'; save.disabled = false; return; }
+            nr.id = r.id; nr.name = name || nr.name; nr.enabled = r.enabled; nr.hits = r.hits || 0;       // same rule, new behaviour, back in test mode
+            rules[i] = nr; editing.delete(r.id); host.dataset.msg = 'Rule rebuilt and set back to test mode. Read it, then Save.';
+            commit();
+          } catch (e) { msg.textContent = (e && e.message) || 'Something went wrong. Try again.'; save.disabled = false; }
+        });
+        return h('div', { class: 'air-edit' }, h('label', {}, 'Name', nm), h('label', {}, 'What it should do (plain English)', tx),
+          h('div', { class: 'ai-actions' }, save, h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { editing.delete(r.id); paint(); } }, 'Cancel')), msg);
+      }
       return h('div', { class: 'air-card' + (r.enabled ? '' : ' off') },
         h('div', { class: 'air-head' }, h('b', { class: 'air-name' }, r.name), h('div', { class: 'air-badges' }, warn)),
-        body, confirm,
+        body, editing.has(r.id) ? editBox() : null, confirm,
         h('div', { class: 'air-foot' },
           h('div', { class: 'air-segs', role: 'group', 'aria-label': 'Mode' }, modeBtn('test', 'Test mode'), modeBtn('live', 'Live')),
           h('label', { class: 'air-on' }, h('input', { type: 'checkbox', checked: r.enabled ? true : null, disabled: locked || r.needs_confirm ? true : null, onchange: (e) => { r.enabled = e.target.checked; commit(); } }), ' On'),
+          h('button', { type: 'button', class: 'btn ghost sm', disabled: locked ? true : null, onclick: () => { editing.add(r.id); paint(); } }, 'Edit'),
           h('button', { type: 'button', class: 'btn ghost sm', disabled: locked ? true : null, onclick: () => { if (window.confirm('Delete the rule "' + r.name + '"?')) { rules.splice(i, 1); commit(); } } }, 'Delete')));
     }
     function confirmLive(r) {
@@ -117,9 +143,9 @@
           h('li', {}, 'Turn on Presence Intent (and keep Server Members and Message Content on), then save.'),
           h('li', {}, 'Restart Rex. Rules about custom statuses only run after this. Server tags and names don\u2019t need it.')));
       host.replaceChildren(
-        h('div', { class: 'air-new' }, h('b', {}, 'Write your rules'), h('p', { class: 'muted small' }, 'Plain English, one per line. The AI turns each into an exact rule. New rules start in test mode: Rex only writes what it would have done in your log channel.'), ta, h('div', { class: 'ai-actions' }, go), status),
         host.dataset.msg ? h('div', { class: 'air-msg', role: 'status' }, host.dataset.msg) : null,
-        rules.length ? h('div', { class: 'air-list' }, rules.map(card)) : h('div', { class: 'muted' }, 'No rules yet.'),
+        rules.length ? h('div', { class: 'air-list' }, rules.map(card)) : h('div', { class: 'muted' }, 'No extra rules yet. When you describe something the normal settings cannot do, the AI adds it here.'),
+        h('details', { class: 'air-add air-new' }, h('summary', {}, 'Add a rule yourself'), h('p', { class: 'muted small' }, 'Plain English, one per line. The AI turns each into an exact rule. New rules start in test mode: Rex only writes what it would have done in your log channel.'), ta, h('div', { class: 'ai-actions' }, go), status),
         presence,
         h('p', { class: 'muted small' }, 'Rex never punishes staff, admins, the server owner or bots with a rule. If a rule punishes too many people in a minute, every rule here goes back to test mode for 10 minutes.'));
     }

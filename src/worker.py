@@ -1240,7 +1240,8 @@ class Default(WorkerEntrypoint):
             if not hist or hist[-1]["role"] != "user":
                 raise HttpError(400, "bad_request", "Send your message first.")
             try:
-                return json_response(await ai.aimod_setup(self, guild, guild.get("values") or {}, index_schema(schema), hist))
+                pend = raw.get("pending") if isinstance(raw.get("pending"), dict) else None
+                return json_response(await ai.aimod_setup(self, guild, guild.get("values") or {}, index_schema(schema), hist, pend))
             except HttpError:
                 raise
             except Exception as err:
