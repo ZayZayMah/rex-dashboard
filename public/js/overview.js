@@ -111,6 +111,16 @@
   /* ---------------------------------------------------------------- widgets */
   const st = (c) => (c.rec && c.rec.state) || {};
   const WIDGETS = {
+    welcome: { title: 'Get started', icon: 'bolt', color: PAL[0], w: 8, h: 3, minW: 4, minH: 2, link: 'quicksetup', d: 'First steps for a new server. It goes away on its own once most things are set up.',
+      used: (c) => !!c.guild.fresh || c.checks.filter((x) => x.on).length < 4,
+      render(c) {
+        const todo = c.checks.filter((x) => !x.on), steps = [['Logs', 'Know who did what: pick a mod log channel.'], ['Protection', 'Stop spam and unwanted links.'], ['Welcome messages', 'Greet new members.'], ['Verification', 'Keep bots and raiders out.'], ['Tickets', 'Let members ask staff for help.']];
+        const pick = steps.map(([n, t]) => [c.checks.find((x) => x.name === n), t]).filter(([x]) => x && !x.on).slice(0, c.big ? 5 : 3);
+        return h('div', { class: 'ov-split' },
+          h('div', { class: 'ov-next', style: 'max-width:260px' }, h('b', { style: 'font-size:18px;color:var(--ice)' }, 'Welcome to Rex'), h('span', {}, 'Quick setup builds roles, channels and messages from a preset in a minute.'),
+            h('button', { type: 'button', class: 'btn sm', onclick: (e) => { e.stopPropagation(); c.go('quicksetup'); } }, 'Start Quick setup')),
+          h('ul', { class: 'ov-feed', style: 'flex:1' }, pick.length ? pick.map(([x, t]) => h('li', {}, h('span', { class: 'ov-dot', style: 'background:' + c.color }), h('span', {}, h('b', {}, x.name), ' ' + t), h('button', { type: 'button', class: 'ov-link', onclick: (e) => { e.stopPropagation(); c.go(x.sec); } }, 'Set up'))) : [h('li', {}, h('span', {}, todo.length + ' more modules to explore in the Modules tab.'))]));
+      } },
     members: { title: 'Members', icon: 'users', color: PAL[0], w: 4, h: 3, minW: 3, minH: 2, link: null, d: 'Member count and how it has moved.',
       used: () => true,
       render(c) {
@@ -226,7 +236,7 @@
         return on.length ? h('div', { class: 'ov-chips' }, on.slice(0, c.big ? 30 : 8).map((x) => h('button', { type: 'button', class: 'ov-chipb', onclick: (e) => { e.stopPropagation(); c.go(x.sec); } }, x.name))) : empty('No modules are on yet.');
       } },
   };
-  const ORDER = ['members', 'activity', 'modpie', 'tickets', 'automod', 'joinleave', 'topchan', 'levels', 'recent', 'aiauto', 'boosts', 'plan', 'setup', 'modules'];
+  const ORDER = ['welcome', 'members', 'activity', 'modpie', 'tickets', 'automod', 'joinleave', 'topchan', 'levels', 'recent', 'aiauto', 'boosts', 'plan', 'setup', 'modules'];
 
   /* ---------------------------------------------------------------- grid maths */
   const hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
