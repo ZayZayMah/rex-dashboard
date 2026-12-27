@@ -135,6 +135,7 @@ const ICONS = {
   close: 'M6 6l12 12M18 6L6 18',
   home: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9z',
   mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
+  pencil: 'M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4',
 };
 function icon(name, size) {
   const ns = 'http://www.w3.org/2000/svg';

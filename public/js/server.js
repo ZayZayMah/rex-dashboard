@@ -1055,10 +1055,10 @@
 
   /* ---------------------------------------------------------------- shell */
   const SECTION_ICON = { wave: 'wave', scroll: 'scroll', ticket: 'ticket', star: 'star', dice: 'dice', check: 'check', shield: 'shield', badge: 'badge', chart: 'chart', bolt: 'bolt', crown: 'crown', paint: 'paint' };
-  const pseudo = [{ id: 'premium', name: 'Tiers', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }, { id: 'modules', name: 'Modules', icon: 'star' }, { id: 'invites', name: 'Invites', icon: 'users' }];
+  const pseudo = [{ id: 'overview', name: 'Overview', icon: 'dash' }, { id: 'premium', name: 'Tiers', icon: 'premium' }, { id: 'transcripts', name: 'Transcripts', icon: 'scroll' }, { id: 'variables', name: 'Variables', icon: 'code' }, { id: 'messages', name: 'Messages', icon: 'scroll' }, { id: 'modules', name: 'Modules', icon: 'star' }, { id: 'invites', name: 'Invites', icon: 'users' }];
   const allIds = () => secs().map((s) => s.id).concat(pseudo.map((p) => p.id), ownerMode ? ['owner'] : []);
   let current = (location.hash || '').slice(1);
-  if (!allIds().includes(current)) current = secs()[0].id;
+  if (!allIds().includes(current)) current = 'overview';
 
   const STUDIO = document.body.classList.contains('page-studio');
   const SKIND = new URLSearchParams(location.search).get('kind') === 'events' ? 'events' : 'commands';
@@ -1087,7 +1087,7 @@
       h('a', { class: 'btn', href: '/studio?id=' + encodeURIComponent(gid) + '&kind=' + sec.id }, 'Open the Studio'));
   }
   const GROUPS = [
-    ['Getting started', ['quicksetup', 'modules', 'welcome', 'verification']],
+    ['Getting started', ['overview', 'quicksetup', 'modules', 'welcome', 'verification']],
     ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'ultra']],
     ['Logs & reports', ['logs', 'transcripts']],
     ['Support', ['tickets', 'modapps']],
@@ -1109,7 +1109,7 @@
   const modLocked = (sec) => sec.tier !== 'free' && !tierOn(sec.tier);
   function entries() {
     const byId = Object.fromEntries(secs().map((x) => [x.id, x]));
-    const pse = { premium: ['Tiers', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], modules: ['Modules', 'star'], invites: ['Invites', 'users'], owner: ['Owner', 'key'] };
+    const pse = { overview: ['Overview', 'dash'], premium: ['Tiers', 'premium'], transcripts: ['Transcripts', 'scroll'], variables: ['Variables', 'code'], messages: ['Messages', 'scroll'], modules: ['Modules', 'star'], invites: ['Invites', 'users'], owner: ['Owner', 'key'] };
     const placed = new Set();
     const mkEntry = (id) => {
       placed.add(id);
@@ -1159,6 +1159,23 @@
   function go(id) { current = id; history.replaceState(null, '', '#' + id); drawSide(); show(id); window.scrollTo(0, 0); }
 
   let studioBuilt = false;
+  /* Overview: widget grid built from the bot's activity numbers (see overview.js). Refreshes quietly while it is open. */
+  let ovTimer = null;
+  function stopOverview() { if (ovTimer) { clearInterval(ovTimer); ovTimer = null; } }
+  async function showOverview() {
+    stopOverview();
+    main.replaceChildren(...banners(), h('div', { class: 'skel', style: 'height:260px' }));
+    let res = { data: null, layout: null, transcripts: 0 };
+    try { res = await api('/api/guilds/' + encodeURIComponent(gid) + '/overview'); } catch (e) { /* the grid still draws from what the page already knows */ }
+    if (current !== 'overview') return;
+    const node = rexOverview.mount({ gid, guild, draft, api, go: (to) => { if (allIds().includes(to)) go(to); else toast('That page is not part of this server\u2019s plan.', 'bad'); }, canAdmin, rec: res.data, layout: res.layout, transcripts: res.transcripts });
+    main.replaceChildren(...banners(), node);
+    ovTimer = setInterval(async () => {
+      if (current !== 'overview' || document.hidden || !node.isConnected) return;
+      try { const r = await api('/api/guilds/' + encodeURIComponent(gid) + '/overview'); node.update(r.data, r.transcripts); } catch (e) { /* try again next time */ }
+    }, 60000);
+    refreshBar();
+  }
   async function show(id, quiet) {
     if (STUDIO) {
       const sec0 = schema.sections.find((s) => s.id === SKIND);
@@ -1172,6 +1189,8 @@
     const pse = pseudo.find((p) => p.id === id);
     const name = sec ? sec.name : pse ? pse.name : 'Owner';
     const desc = sec ? sec.description : id === 'premium' ? 'See which tiers this server has and redeem a code.' : id === 'transcripts' ? 'Ticket transcripts saved as web pages.' : id === 'modules' ? 'Turn on what you need. Modules that are off live here instead of the top bar.' : id === 'messages' ? 'Every message Rex sends, in one place. Edit them, add embeds and use variables.' : id === 'variables' ? 'Store data and use it anywhere with {name}. An empty variable is replaced with nothing.' : 'Rex owner controls for this server.';
+    if (id === 'overview') { await showOverview(); return; }
+    stopOverview();
     const frame = [...banners(),
       h('div', { class: 'sec-head' }, h('h2', {}, name), sec && sec.tier !== 'free' && !tierOn(sec.tier) ? tierBadge(sec.tier) : null),
       h('p', { class: 'sec-desc' }, desc)];
