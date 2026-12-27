@@ -816,7 +816,7 @@ _TERMS = [
     re.compile(r"\b(?:dm|message|ping|spam)\b.{0,30}\b(?:every(?:one|body)|all (?:members|users)|the whole server|everyone in)\b", re.I),
     re.compile(r"\b(?:dox\w*|leak\w*|post|share|expose|reveal)\b.{0,30}\b(?:ips?|ip addresses|addresses|phone numbers?|real names?|personal (?:info|information|data))\b", re.I),
     re.compile(r"\b(?:advertis\w+|promote|promo)\b.{0,40}\b(?:in (?:their|everyone's|all) dms?|to (?:every|all) members)\b", re.I),
-    re.compile(r"\b(?:self-?bot|token grab\w*|steal\w*|phish\w*|raid\w*)\b.{0,30}\b(?:servers?|accounts?|tokens?|users?|members?)\b", re.I),
+    re.compile(r"\b(?:self-?bot|token grab\w*|steal\w*|phish\w*)\b.{0,30}\b(?:servers?|accounts?|tokens?|users?|members?)\b", re.I),
 ]
 
 
