@@ -1378,6 +1378,10 @@ class Default(WorkerEntrypoint):
                 return await self.api_undo(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "invites" and method == "GET":
                 return await self.api_invites_get(session, gid)
+            if len(parts) == 5 and parts[4] == "overview" and method == "GET":
+                return await self.api_overview_get(session, gid)
+            if len(parts) == 5 and parts[4] == "overview-layout" and method == "PUT":
+                return await self.api_overview_layout(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "invite-edit" and method == "POST":
                 return await self.api_invite_edit(request, url, session, gid)
             if len(parts) == 5 and parts[4] == "panel" and method == "POST":
@@ -1897,6 +1901,74 @@ class Default(WorkerEntrypoint):
         await self.store.put("invs:" + gid, rec, ttl=3 * 24 * 3600)
         return json_response({"ok": True})
 
+    OV_DAY_KEYS = ("msg", "join", "leave", "members", "ban", "kick", "timeout", "warn", "unban", "swear", "link", "spam", "scam", "aimod", "airule", "tk_open", "tk_close")
+    OV_STATE_KEYS = ("members", "humans", "bots", "tickets_opened", "tickets_open", "tickets_closed", "tickets_first", "boosts", "boost_level", "rules_count", "rules_live")
+    OV_WIDGETS = ("members", "activity", "modpie", "tickets", "automod", "joinleave", "topchan", "levels", "recent", "aiauto", "boosts", "plan", "setup", "modules")
+
+    async def bot_overview(self, body):
+        if not isinstance(body, dict):
+            raise HttpError(400, "bad_request", "Expected an object.")
+        gid = str(body.get("gid", ""))
+        if not SNOWFLAKE.match(gid):
+            raise HttpError(400, "bad_request", "Bad guild id.")
+        n = lambda v: clean_int(v, 0, 10**9) or 0
+        days = []
+        for r in (body.get("days") or [])[-31:]:
+            if isinstance(r, dict) and re.match(r"^\d{4}-\d{2}-\d{2}$", str(r.get("d", ""))):
+                row = {"d": str(r["d"])}
+                for k in self.OV_DAY_KEYS:
+                    if r.get(k):
+                        row[k] = n(r.get(k))
+                days.append(row)
+        st = body.get("state") if isinstance(body.get("state"), dict) else {}
+        state = {k: n(st.get(k)) for k in self.OV_STATE_KEYS if st.get(k) is not None}
+        try:
+            if st.get("tickets_rating"):
+                state["tickets_rating"] = round(max(0.0, min(5.0, float(st.get("tickets_rating")))), 2)
+        except (TypeError, ValueError):
+            pass
+        state["level_top"] = [{"name": clean_str(r.get("name"), 40) or "Member", "level": n(r.get("level")), "xp": n(r.get("xp"))}
+                              for r in (st.get("level_top") or [])[:10] if isinstance(r, dict)]
+        kinds = ("ban", "kick", "timeout", "warn", "unban", "swear", "link", "spam", "scam", "aimod", "airule")
+        rec = {
+            "days": days, "state": state,
+            "chan": [{"name": clean_str(r.get("name"), 40) or "channel", "n": n(r.get("n"))} for r in (body.get("chan") or [])[:12] if isinstance(r, dict)],
+            "recent": [{"ts": n(r.get("ts")), "kind": r.get("kind") if r.get("kind") in kinds else "warn", "text": clean_str(r.get("text"), 120) or ""}
+                       for r in (body.get("recent") or [])[:15] if isinstance(r, dict)],
+            "ts": now()}
+        await self.store.put("ov:" + gid, rec, ttl=7 * 24 * 3600)
+        return json_response({"ok": True})
+
+    async def api_overview_get(self, session, gid):
+        self.guild_access(session, gid)
+        rec = await self.store.get("ov:" + gid)
+        layout = await self.store.get("ovl:" + gid)
+        trx = await self.store.get("trx:" + gid) or []
+        t = now()
+        return json_response({"data": rec, "layout": layout, "transcripts": len([i for i in trx if not i.get("exp") or i["exp"] > t])})
+
+    async def api_overview_layout(self, request, url, session, gid):
+        self.check_mutation(request, url, session)
+        if not self.guild_access(session, gid)["admin"]:
+            raise HttpError(403, "forbidden", "Only a server admin can change the overview layout.")
+        if rate_limited("ovl:" + session["user"]["id"], 60, 300):
+            raise HttpError(429, "slow_down", "Too many saves. Wait a few minutes.")
+        body = await self.read_json(request, 8 * 1024)
+        body = body if isinstance(body, dict) else {}
+        if body.get("reset"):
+            await self.store.delete("ovl:" + gid)
+            return json_response({"ok": True, "reset": True})
+        items, seen = [], set()
+        for r in (body.get("items") or [])[:40]:
+            if not isinstance(r, dict) or r.get("id") not in self.OV_WIDGETS or r["id"] in seen:
+                continue
+            seen.add(r["id"])
+            w = clean_int(r.get("w"), 1, 12) or 4
+            items.append({"id": r["id"], "w": w, "h": clean_int(r.get("h"), 1, 8) or 3,
+                          "x": min(clean_int(r.get("x"), 0, 11) or 0, 12 - w), "y": clean_int(r.get("y"), 0, 60) or 0})
+        await self.store.put("ovl:" + gid, {"items": items}, ttl=None)
+        return json_response({"ok": True})
+
     async def api_invites_get(self, session, gid):
         self.guild_access(session, gid)
         rec = await self.store.get("invs:" + gid)
@@ -2408,6 +2480,8 @@ class Default(WorkerEntrypoint):
             return await self.bot_incident(request, await self.read_json(request, 3 * 1024 * 1024))
         if tail == ["transcript"] and method == "POST":
             return await self.bot_transcript(request, await self.read_json(request, 3 * 1024 * 1024))
+        if tail == ["overview"] and method == "POST":
+            return await self.bot_overview(await self.read_json(request, 96 * 1024))
         if tail == ["invites"] and method == "POST":
             return await self.bot_invites(await self.read_json(request, 96 * 1024))
         if tail == ["leaderboard"] and method == "POST":
