@@ -531,7 +531,7 @@ SETUP_PROMPT = (
     "Only use channel IDs from the list you are given; never invent one.\n"
     "RULES: anything the settings cannot do (give a role to people with a tag or status, delete or punish for specific words or opinions, new-account limits, join rules, ...) goes in \"rules\": "
     "a list of the owner's wishes, each as ONE plain sentence written exactly as the owner meant it, including who/what/when and the consequence (timeout length, delete how many days, which role). "
-    "Do not invent consequences the owner did not ask for. Never put a rule in both places. The website turns each sentence into an exact rule that starts in test mode.\n"
+    "If the owner pastes several rules, return EVERY one as its own entry, in order: never merge, summarise or skip any, and never refuse one as vague (the owner is the boss, build what they say). Do not invent consequences the owner did not ask for. Never put a rule in both places. The website turns each sentence into an exact rule that starts in test mode.\n"
     "A wish about hidden or stretched swear words is a setting (evasion on, blocked_extra), not a rule.\n"
     "<pending> shows what the owner has already asked for in this chat; keep it unless they change their mind, and do not repeat it in rules. "
     "Reply with JSON ONLY: {\"say\": \"short friendly message, say what you set and offer to adjust\", \"done\": true/false, \"changes\": {setting key: new value}, \"rules\": [\"sentence\", ...]}. "
@@ -603,9 +603,9 @@ async def aimod_setup(worker, guild, values, schema_index, history, pending=None
     msgs = [{"role": "system", "content": SETUP_PROMPT + "\n\n" + ctx}]
     for m in history[-12:]:
         msgs.append({"role": m["role"], "content": ("<owner>" + m["text"][:600] + "</owner>") if m["role"] == "user" else m["text"][:600]})
-    j, spent, raw = await run_json(env, msgs, 2000)
+    j, spent, raw = await run_json(env, msgs, 3500)
     if not isinstance(j, dict):                      # one quiet retry, so the owner never has to say it twice
-        j, spent2, raw = await run_json(env, msgs + [{"role": "system", "content": "Your last answer was not valid JSON. Answer again with the JSON object only."}], 2000, 0.1)
+        j, spent2, raw = await run_json(env, msgs + [{"role": "system", "content": "Your last answer was not valid JSON. Answer again with the JSON object only."}], 3500, 0.1)
         spent += spent2
     day["n"] = round(float(day.get("n", 0)) + spent, 2)
     await store.put("ai:day:" + today, day, 100000)
@@ -614,7 +614,7 @@ async def aimod_setup(worker, guild, values, schema_index, history, pending=None
         return {"ok": True, "say": "Sorry, that one slipped past me. Press Send again and I will have another go.", "done": False, "changes": {}, "rules": [], "debug": raw}
     clean, dropped = clean_setup_changes(j.get("changes"), schema_index, guild, chan_ids)
     say = clean_answer(str(j.get("say") or ""))[:700] or ("Got it." if clean else "Could you tell me a bit more?")
-    wishes = [clean_answer(str(x))[:300] for x in (j.get("rules") or [])[:10]] if isinstance(j.get("rules"), list) else []
+    wishes = [clean_answer(str(x))[:300] for x in (j.get("rules") or [])[:40]] if isinstance(j.get("rules"), list) else []
     wishes = [w for w in wishes if len(w) >= 8]
     rules, notes = [], []
     if wishes:
@@ -752,10 +752,12 @@ async def appeal_review(worker, req):
 
 
 # =========================================================== AI rules: plain English -> exact rules (website, Ultra)
-RULES_DAY_CAP = 30         # compile requests per server per day
+RULES_DAY_CAP = 60         # compile requests per server per day
 RULES_PROMPT = (
     "You turn a Discord server owner's plain-English moderation rules into exact JSON rules for the Rex bot. Use ONLY the condition and action types below. "
-    "Answer with JSON only: {\"rules\": [rule, ...], \"unclear\": [\"short sentence for anything you could not turn into a rule, and why\"]}.\n"
+    "The owner is the boss: build EVERY rule they ask for exactly as they mean it. Never refuse a rule or call it vague, too broad or unclear; take the most natural reading and build it. "
+    "Make exactly ONE rule per owner line or bullet, in the same order, and never merge or skip any. "
+    "Answer with JSON only: {\"rules\": [rule, ...], \"unclear\": [\"only for a role or channel that is missing from the lists below\"]}.\n"
     "Rule: {\"name\": \"2-5 words\", \"source\": \"the owner's own sentence\", \"on\": \"message\" | \"join\" | \"update\", \"all\": [conditions], \"do\": [actions], "
     "\"only_channels\": [channel ids, optional], \"skip_channels\": [channel ids, optional], \"skip_roles\": [role ids, optional], \"cooldown\": seconds}.\n"
     "on: message = when someone sends a message. join = when someone joins. update = when a member's custom status, server tag, name or roles change (also use update for 'anyone who has ...' rules).\n"
@@ -766,6 +768,8 @@ RULES_PROMPT = (
     "Use the free conditions whenever they can do the job (words, links, ages, roles). Use ai ONLY for meaning a word list cannot catch, like 'negative about our service'. "
     "contains already ignores capitals, stretched letters (haaate), and symbols for letters (h4te), so never list spelling tricks. "
     "When the owner gives an exact phrase or word (for example 'I hate minecraft', or a swear word), use contains with that phrase plus 3-6 natural variants (hate/hates/hating/sucks/is trash...) and NO ai. "
+    "For a topic word, list its singular AND plural (banana, bananas) and obvious spellings. "
+    "A rule like 'don't say bad things about X' or 'anything negative about X' must use TWO conditions: contains with the topic words AND an ai condition whose question says negative/insulting about X and that praise or neutral mentions do NOT count. A rule that says 'block the word X' is contains only. "
     "When the rule is about a topic plus a feeling (for example 'anything negative about our service'), use TWO conditions: contains with the topic words (so the AI is only asked about messages that mention it) AND one ai condition for the feeling. "
     "Never use an ai condition alone on every message when a word check could narrow it first. "
     "Message conditions (contains, has_link, has_invite, mentions_gte, has_attachment, caps_gte, length_gte) only work with on=message; ai works everywhere.\n"
@@ -793,7 +797,77 @@ def _walk_roles(conds, fn):
                 _walk_roles(c["of"], fn)
 
 
+def split_wishes(text):
+    """One wish per line, bullet or number, so a pasted list becomes a list of rules and not a single merged one."""
+    out = []
+    for ln in re.split(r"[\r\n]+", str(text or "")):
+        ln = re.sub(r"^\s*(?:[-*\u2022>]+|\d{1,2}[.)]|\(\d{1,2}\))\s*", "", ln).strip()
+        if len(ln) >= 6:
+            out.append(ln[:300])
+    return out[:40]
+
+
+_NEG = re.compile(r"(?:\b(?:bad|negative|rude|mean|nasty|toxic|insulting|disrespectful|critical|hateful)\s+(?:things?\s+|stuff\s+|comments?\s+|words?\s+)?(?:about|on|to|of|towards?)\b|\b(?:insult|criticis[ez]|trash|bash|slate|diss)\w*\b|\bsay\w*\s+(?:bad|negative|rude|mean|nasty)\b|\btalk\w*\s+(?:bad|badly|trash|shit)\b|\bnothing\s+negative\b)", re.I)
+
+
+def _plurals(words):
+    out = []
+    for w in words:
+        w = str(w)
+        out.append(w)
+        if " " not in w and 3 < len(w) <= 25 and w.isalpha():
+            alt = w[:-1] if w.endswith("s") and not w.endswith("ss") else w + "s"
+            if alt.lower() not in [x.lower() for x in words]:
+                out.append(alt)
+    return out[:20]
+
+
+def _polish(r):
+    """Safety net for the weak model: add singular/plural of topic words, and make 'bad things about X' a topic-plus-sentiment rule so praise is never blocked."""
+    conds = r.get("all") if isinstance(r.get("all"), list) else []
+    for c in conds:
+        if isinstance(c, dict) and c.get("type") == "contains" and isinstance(c.get("words"), list):
+            c["words"] = _plurals([str(w) for w in c["words"] if str(w).strip()])
+    src = str(r.get("source") or "")
+    has_ai = any(isinstance(c, dict) and c.get("type") == "ai" for c in conds)
+    top = next((c for c in conds if isinstance(c, dict) and c.get("type") == "contains" and c.get("words")), None)
+    if r.get("on") == "message" and top and not has_ai and _NEG.search(src):
+        topic = ", ".join(str(w) for w in top["words"][:4])
+        conds.append({"type": "ai", "question": f"Does this message say something negative, insulting or critical about {topic}? Praise, neutral mentions and questions do not count.", "sure": "normal"})
+        r["all"] = conds
+    return r
+
+
 async def airules_compile(worker, guild, text):
+    """Plain English (one rule per line) -> rules, in chunks so a long pasted list is never squeezed into one rule."""
+    wishes = split_wishes(text) or [str(text or "").strip()[:300]]
+    chunks = [wishes[i:i + 5] for i in range(0, len(wishes), 5)]
+    allrules, notes = [], []
+    for ch in chunks:
+        res = await _compile_chunk(worker, guild, "\n".join(ch))
+        if not res.get("ok"):
+            if allrules or notes:
+                notes.append(res.get("message") or "Some rules could not be built.")
+                break
+            return res
+        got = res.get("rules") or []
+        if len(ch) > 1 and len(got) < len(ch):                         # the AI merged or skipped lines: build each one on its own
+            got, extra = [], []
+            for one in ch:
+                r1 = await _compile_chunk(worker, guild, one)
+                if not r1.get("ok"):
+                    extra.append(r1.get("message") or "One rule could not be built.")
+                    break
+                got += r1.get("rules") or []
+                extra += r1.get("notes") or []
+            notes += extra
+        else:
+            notes += res.get("notes") or []
+        allrules += got
+    return {"ok": True, "rules": allrules[:60], "notes": notes[:10]}
+
+
+async def _compile_chunk(worker, guild, text):
     """Plain English -> rules. Always returns rules in TEST mode; anything that does not fit is reported in 'notes', never guessed."""
     import airules_core as core
     env = worker.env
@@ -822,6 +896,7 @@ async def airules_compile(worker, guild, text):
     for r in (j.get("rules") if isinstance(j.get("rules"), list) else [])[:40]:
         if not isinstance(r, dict):
             continue
+        _polish(r)
         bad = []
 
         def fix(v):

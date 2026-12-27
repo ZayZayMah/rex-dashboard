@@ -566,10 +566,12 @@
     const setupOpen = sec.id === 'aimod' && !secLock && aiSetupOpen();
     groups.forEach((g, gi) => {
       if (setupOpen && !g.items.some((x) => x.key === 'ai_automod.setup_done')) return;      // while the AI chat is open, it is the only thing on the page
+      if (sec.id === 'aimod' && !setupOpen && g.items.some((x) => x.key === 'ai_automod.setup_done')) return;      // once set up, the chat row is just clutter
       const isSw = (s) => s.type === 'toggle' && s.key !== 'ai_automod.setup_done';
       const toggles = g.items.filter(isSw), rest = g.items.filter((s) => !isSw(s));
       const surface = g.name ? SURF[gi % SURF.length] : '';
-      const node = h('div', { class: 'group ' + surface }, g.name ? h('h3', {}, g.name) : null);
+      const fold = sec.id === 'aimod' && g.name === 'More options';      // rarely needed settings stay folded away
+      const node = fold ? h('details', { class: 'group more-opts' }, h('summary', {}, 'More options (' + g.items.length + ')')) : h('div', { class: 'group ' + surface }, g.name ? h('h3', {}, g.name) : null);
       const setupRow = rest.find((s) => s.key === 'ai_automod.setup_done');
       if (setupRow) { node.append(safeRow(setupRow, () => settingRow(setupRow, secLock))); rest.splice(rest.indexOf(setupRow), 1); }
       if (toggles.length) node.append(h('div', { class: 'switch-grid' }, toggles.map((s) => safeRow(s, () => switchCard(s, secLock)))));
