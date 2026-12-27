@@ -531,7 +531,7 @@ SETUP_PROMPT = (
     "Only use channel IDs from the list you are given; never invent one.\n"
     "RULES: anything the settings cannot do (give a role to people with a tag or status, delete or punish for specific words or opinions, new-account limits, join rules, ...) goes in \"rules\": "
     "a list of the owner's wishes, each as ONE plain sentence written exactly as the owner meant it, including who/what/when and the consequence (timeout length, delete how many days, which role). "
-    "If the owner pastes several rules, return EVERY one as its own entry, in order: never merge, summarise or skip any, and never refuse one as vague (the owner is the boss, build what they say). Do not invent consequences the owner did not ask for. Never put a rule in both places. The website turns each sentence into an exact rule that starts in test mode.\n"
+    "Rules that would break Discord's, Rex's or bot-hosting.net's terms (punishing people for who they are, harassment, doxxing, mass DMs or spam) are not built. If the owner pastes several rules, return EVERY one as its own entry, in order: never merge, summarise or skip any, and never refuse one as vague (the owner is the boss, build what they say). Do not invent consequences the owner did not ask for. Never put a rule in both places. The website turns each sentence into an exact rule that starts in test mode.\n"
     "A wish about hidden or stretched swear words is a setting (evasion on, blocked_extra), not a rule.\n"
     "<pending> shows what the owner has already asked for in this chat; keep it unless they change their mind, and do not repeat it in rules. "
     "Reply with JSON ONLY: {\"say\": \"short friendly message, say what you set and offer to adjust\", \"done\": true/false, \"changes\": {setting key: new value}, \"rules\": [\"sentence\", ...]}. "
@@ -756,6 +756,7 @@ RULES_DAY_CAP = 60         # compile requests per server per day
 RULES_PROMPT = (
     "You turn a Discord server owner's plain-English moderation rules into exact JSON rules for the Rex bot. Use ONLY the condition and action types below. "
     "The owner is the boss: build EVERY rule they ask for exactly as they mean it. Never refuse a rule or call it vague, too broad or unclear; take the most natural reading and build it. "
+    "The ONE limit: a rule must not break Discord's Terms and Community Guidelines, Rex's terms or bot-hosting.net's rules. So never build a rule that punishes or removes people for who they are (race, religion, gender, sexuality, disability, nationality), harasses or targets a person, collects or leaks personal data (doxxing, IPs), mass-DMs or advertises to members, spams, or helps break the law or evade Discord's safety systems. Put such a rule in unclear as 'breaks the terms' and build the rest. "
     "Make exactly ONE rule per owner line or bullet, in the same order, and never merge or skip any. "
     "Answer with JSON only: {\"rules\": [rule, ...], \"unclear\": [\"only for a role or channel that is missing from the lists below\"]}.\n"
     "Rule: {\"name\": \"2-5 words\", \"source\": \"the owner's own sentence\", \"on\": \"message\" | \"join\" | \"update\", \"all\": [conditions], \"do\": [actions], "
@@ -810,6 +811,20 @@ def split_wishes(text):
 _NEG = re.compile(r"(?:\b(?:bad|negative|rude|mean|nasty|toxic|insulting|disrespectful|critical|hateful)\s+(?:things?\s+|stuff\s+|comments?\s+|words?\s+)?(?:about|on|to|of|towards?)\b|\b(?:insult|criticis[ez]|trash|bash|slate|diss)\w*\b|\bsay\w*\s+(?:bad|negative|rude|mean|nasty)\b|\btalk\w*\s+(?:bad|badly|trash|shit)\b|\bnothing\s+negative\b)", re.I)
 
 
+_TERMS = [
+    re.compile(r"\b(?:ban|kick|timeout|time\s*out|mute|punish|remove|delete|block|silence|report)\b.{0,60}\b(?:because|for being|if (?:they|he|she|someone|anyone) (?:is|are|\'s)|who (?:is|are)|anyone (?:who is|that is)|everyone who is)\b.{0,25}\b(?:black|white|asian|jewish|muslim|christian|hindu|gay|lesbian|trans\w*|bi|queer|disabled|autistic|arab|latino|latina|mexican|indian|chinese|african|female|male|woman|women|man|men|immigrants?|refugees?)\b", re.I),
+    re.compile(r"\b(?:dm|message|ping|spam)\b.{0,30}\b(?:every(?:one|body)|all (?:members|users)|the whole server|everyone in)\b", re.I),
+    re.compile(r"\b(?:dox\w*|leak\w*|post|share|expose|reveal)\b.{0,30}\b(?:ips?|ip addresses|addresses|phone numbers?|real names?|personal (?:info|information|data))\b", re.I),
+    re.compile(r"\b(?:advertis\w+|promote|promo)\b.{0,40}\b(?:in (?:their|everyone's|all) dms?|to (?:every|all) members)\b", re.I),
+    re.compile(r"\b(?:self-?bot|token grab\w*|steal\w*|phish\w*|raid\w*)\b.{0,30}\b(?:servers?|accounts?|tokens?|users?|members?)\b", re.I),
+]
+
+
+def policy_block(line):
+    """Rules Rex will not build, whoever asks: they would break Discord's, Rex's or bot-hosting.net's terms."""
+    return any(rx.search(str(line)) for rx in _TERMS)
+
+
 def _plurals(words):
     out = []
     for w in words:
@@ -841,8 +856,14 @@ def _polish(r):
 async def airules_compile(worker, guild, text):
     """Plain English (one rule per line) -> rules, in chunks so a long pasted list is never squeezed into one rule."""
     wishes = split_wishes(text) or [str(text or "").strip()[:300]]
-    chunks = [wishes[i:i + 5] for i in range(0, len(wishes), 5)]
     allrules, notes = [], []
+    blocked = [w for w in wishes if policy_block(w)]
+    if blocked:
+        wishes = [w for w in wishes if w not in blocked]
+        notes.append(f"{len(blocked)} rule(s) were not built because they would break Discord's, Rex's or bot-hosting.net's terms (for example punishing people for who they are, mass DMs, or sharing personal data): " + "; ".join(b[:50] for b in blocked[:3]))
+        if not wishes:
+            return {"ok": True, "rules": [], "notes": notes}
+    chunks = [wishes[i:i + 5] for i in range(0, len(wishes), 5)]
     for ch in chunks:
         res = await _compile_chunk(worker, guild, "\n".join(ch))
         if not res.get("ok"):
