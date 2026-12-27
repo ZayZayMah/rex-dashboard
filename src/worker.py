@@ -1903,7 +1903,7 @@ class Default(WorkerEntrypoint):
 
     OV_DAY_KEYS = ("msg", "join", "leave", "members", "ban", "kick", "timeout", "warn", "unban", "swear", "link", "spam", "scam", "aimod", "airule", "tk_open", "tk_close")
     OV_STATE_KEYS = ("members", "humans", "bots", "tickets_opened", "tickets_open", "tickets_closed", "tickets_first", "boosts", "boost_level", "rules_count", "rules_live")
-    OV_WIDGETS = ("members", "activity", "modpie", "tickets", "automod", "joinleave", "topchan", "levels", "recent", "aiauto", "boosts", "plan", "setup", "modules")
+    OV_WIDGETS = ("welcome", "members", "activity", "modpie", "tickets", "automod", "joinleave", "topchan", "levels", "recent", "aiauto", "boosts", "plan", "setup", "modules")
 
     async def bot_overview(self, body):
         if not isinstance(body, dict):
