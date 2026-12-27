@@ -367,28 +367,56 @@
     if (spec.multiline && !locked && window.RexEmojiPicker && typeof window.RexEmojiPicker.button === 'function') { try { return h('div', { class: 'emo-wrap' }, h('div', { class: 'emo-row' }, window.RexEmojiPicker.button(() => el)), el); } catch (e) { /* the picker is optional; the plain box below still works */ } }
     return el;
   }
-  /* One-shot AI setup chat for AI automod. The person describes what they want, the AI proposes settings (checked again by the Worker and the bot),
-     they land in the draft, and the chat closes: it can't be used again until "Run the setup again" is pressed. Keeps AI use small. */
+  /* AI setup chat for AI automod. Only the chat is shown while it is open. The AI proposes settings and extra rules (checked again by the Worker and the bot);
+     nothing changes until Apply, which puts them in the draft, closes the chat and shows the normal settings. Stop closes it without applying. */
+  let aiForce = false;                       // "Run the setup again" opens the chat even on a server that already has AI automod on
+  const AI_LABELS = { 'ai_automod.enabled': 'Turn AI automod on', 'ai_automod.evasion': 'Catch swear-filter dodging', 'ai_automod.redirect': 'Redirect buying and selling', 'ai_automod.channels': 'General chats to watch',
+    'ai_automod.market_channel': 'Market channel', 'ai_automod.sensitivity': 'Sensitivity', 'ai_automod.keywords': 'Extra deal words', 'ai_automod.redirect_text': 'Redirect message', 'ai_automod.dm_text': 'DM tip message', 'ai_automod.blocked_extra': 'Extra words to watch' };
+  const aiSetupOpen = () => aiForce || (!draft['ai_automod.setup_done'] && !draft['ai_automod.enabled']);
   function aiSetup(spec, locked) {
-    const KEY = spec.key, LIMIT = 6;
+    const KEY = spec.key, LIMIT = 8;
     const box = h('div', { class: 'ai-setup' });
-    const hist = [];
-    function done(note, initial) {
-      if (!initial) set(KEY, true);
-      box.replaceChildren(h('div', { class: 'ai-done' }, h('strong', {}, 'Set up by AI. '), note || 'Check everything below, change what you like, then Save.'),
-        locked ? null : h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { hist.length = 0; set(KEY, false); paint(); } }, 'Run the setup again'));
-      if (!initial) show(current, true);
+    const hist = [], pend = { changes: {}, rules: [] };
+    const rid = () => 'r_' + Math.random().toString(16).slice(2, 10);
+    function close(note) {
+      aiForce = false; set(KEY, true);
+      box.replaceChildren(h('div', { class: 'ai-done' }, note || 'Check everything below, change what you like, then Save.'));
+      show(current, true);
+    }
+    async function stop() {
+      const has = Object.keys(pend.changes).length || pend.rules.length;
+      if (has && !(await rexDialog.confirm('Stop without applying?', 'The AI\u2019s suggestions so far will be thrown away and you\u2019ll fill the settings in by hand.', 'Stop', true))) return;
+      close('You can fill in the settings by hand below.');
+    }
+    function apply() {
+      Object.keys(pend.changes).forEach((k) => set(k, pend.changes[k]));
+      if (pend.rules.length) {
+        const cur = JSON.parse(JSON.stringify(draft['ai_rules.rules'] || []));
+        pend.rules.forEach((r) => cur.push(Object.assign({}, r, { id: rid() })));
+        set('ai_rules.rules', cur.slice(0, 500));
+        set('ai_rules.enabled', true);
+      }
+      close(pend.rules.length ? 'Applied. The extra rules are in test mode: Rex only writes what it would have done in your log. Check them below, then Save.' : 'Applied. Check everything below, change what you like, then Save.');
     }
     function paint() {
       const log = h('div', { class: 'ai-log', 'aria-live': 'polite' });
-      const add = (who, text) => log.append(h('div', { class: 'ai-msg ' + who }, text));
-      if (!hist.length) add('rex', 'Tell me how you want it. For example: "Stop people selling Roblox stuff in #general and send them to #market. Be strict about swear dodging."');
+      const add = (who, text) => { log.append(h('div', { class: 'ai-msg ' + who }, text)); log.scrollTop = log.scrollHeight; };
+      add('rex', 'Tell me how you want it, in your own words. For example: "Stop people selling Roblox stuff in #general and send them to #market. Anyone who says they hate our server gets their last 2 days of messages deleted and a 1 hour timeout. People with a Minecraft server tag get the @Minecrafter role."');
       hist.forEach((m) => add(m.role === 'user' ? 'you' : 'rex', m.text));
       const input = h('textarea', { rows: 3, maxlength: 600, placeholder: 'Describe what you want...', 'aria-label': 'Describe your AI automod setup', disabled: locked ? true : null });
       const status = h('div', { class: 'muted small', role: 'status' });
       const turns = () => hist.filter((m) => m.role === 'user').length;
       const send = h('button', { type: 'button', class: 'btn sm', disabled: locked ? true : null }, 'Send');
-      const skip = h('button', { type: 'button', class: 'btn ghost sm', onclick: () => done('Fill in the settings by hand below.') }, 'Skip, I will edit by hand');
+      const stopB = h('button', { type: 'button', class: 'btn ghost sm', onclick: stop }, 'Stop');
+      const applyB = h('button', { type: 'button', class: 'btn sm good', onclick: apply, style: 'display:none' }, 'Apply');
+      const sum = h('div', { class: 'ai-sum', style: 'display:none' });
+      function refresh() {
+        const nc = Object.keys(pend.changes).length, nr = pend.rules.length;
+        applyB.style.display = nc || nr ? '' : 'none';
+        sum.style.display = nc || nr ? '' : 'none';
+        sum.replaceChildren(h('b', {}, 'Apply will do this:'),
+          h('ul', {}, Object.keys(pend.changes).map((k) => h('li', {}, AI_LABELS[k] || k)), pend.rules.map((r) => h('li', {}, 'Extra rule: ' + r.name + ' (starts in test mode)'))));
+      }
       let busy = false;
       async function go() {
         const text = input.value.trim();
@@ -397,23 +425,30 @@
         hist.push({ role: 'user', text });
         add('you', text); input.value = '';
         try {
-          const r = await api('/api/ai/aimod-setup', { method: 'POST', body: { gid: guild.id, history: hist } });
-          if (!r.ok) { hist.pop(); status.textContent = r.message || 'The AI is not available right now.'; busy = false; send.disabled = false; input.disabled = false; if (r.reason === 'turns') done(r.message); return; }
+          const r = await api('/api/ai/aimod-setup', { method: 'POST', body: { gid: guild.id, history: hist, pending: { changes: pend.changes, rules: pend.rules.map((x) => x.source || x.name) } } });
+          if (!r.ok) { hist.pop(); status.textContent = r.message || 'The AI is not available right now.'; busy = false; send.disabled = false; input.disabled = false; return; }
           hist.push({ role: 'assistant', text: r.say });
           add('rex', r.say);
-          Object.keys(r.changes || {}).forEach((k) => set(k, r.changes[k]));
+          Object.assign(pend.changes, r.changes || {});
+          (r.rules || []).forEach((x) => pend.rules.push(x));
+          pend.rules = pend.rules.slice(0, 40);
+          refresh();
           status.textContent = r.note || (r.debug ? 'Debug (tell Zayaan): ' + String(r.debug).slice(0, 160) : '');
-          if (r.done || turns() >= LIMIT) { done(r.done ? '' : 'That is as far as the chat goes. Edit anything below.'); return; }
-          status.textContent = (status.textContent ? status.textContent + ' ' : '') + (LIMIT - turns()) + ' message(s) left.';
+          if (turns() >= LIMIT) { status.textContent = 'That is as far as the chat goes. Press Apply to use what we have.'; busy = false; input.disabled = true; return; }
         } catch (e) { hist.pop(); status.textContent = (e && e.message) || 'Something went wrong. Try again.'; }
         busy = false; send.disabled = false; input.disabled = false; input.focus();
       }
       send.addEventListener('click', go);
       input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); go(); } });
-      box.replaceChildren(log, input, h('div', { class: 'ai-actions' }, send, skip), status);
+      box.replaceChildren(log, sum, input, h('div', { class: 'ai-actions' }, stopB, send, applyB), status);
+      refresh();
     }
-    if (draft[KEY]) done('Check everything below, change what you like, then Save.', true); else paint();
+    if (!aiSetupOpen()) box.append(h('div', { class: 'ai-done' }, 'Set up with AI. Check everything below, change what you like, then Save.'));
+    else paint();
     return box;
+  }
+  function aiAgain(locked) {
+    return h('div', { class: 'ai-again' }, h('button', { type: 'button', class: 'btn ghost xs', disabled: locked ? true : null, onclick: () => { aiForce = true; set('ai_automod.setup_done', false); show(current, true); } }, 'Run the setup again'));
   }
   function control(spec, locked) {
     if (spec.key === 'ai_automod.setup_done') return aiSetup(spec, locked);
@@ -528,7 +563,9 @@
       if (!g) { g = { name, items: [] }; groups.push(g); }
       g.items.push(s);
     });
+    const setupOpen = sec.id === 'aimod' && !secLock && aiSetupOpen();
     groups.forEach((g, gi) => {
+      if (setupOpen && !g.items.some((x) => x.key === 'ai_automod.setup_done')) return;      // while the AI chat is open, it is the only thing on the page
       const isSw = (s) => s.type === 'toggle' && s.key !== 'ai_automod.setup_done';
       const toggles = g.items.filter(isSw), rest = g.items.filter((s) => !isSw(s));
       const surface = g.name ? SURF[gi % SURF.length] : '';
@@ -539,6 +576,7 @@
       if (rest.length) node.append(h('div', { style: toggles.length ? 'margin-top:12px' : '' }, rest.map((s) => safeRow(s, () => settingRow(s, secLock)))));
       box.append(node);
     });
+    if (sec.id === 'aimod' && !secLock && !setupOpen) box.append(aiAgain(false));
     if (!secLock && (sec.id === 'tickets' || sec.id === 'verification')) box.append(panelCard(sec.id === 'tickets' ? 'ticket' : 'verify'));
     if (!secLock && sec.settings.some((x) => x.key === 'application_forms')) box.append(panelCard('apply'));
     if (hiddenN > 0 && !ownerOverride) box.append(h('p', { class: 'muted small more-plans' }, hiddenN + ' more option' + (hiddenN === 1 ? '' : 's') + ' in this section come with a higher plan. ', h('a', { href: '/premium' }, 'See plans')));
@@ -694,7 +732,7 @@
       { n: 'Stop new bots', d: 'Strips a new bot\'s permissions until a moderator allows it.', sec: 'protection', tier: 'premium', key: 'bot_gate_enabled' },
       { n: 'Honeypot', d: 'A trap channel that catches bots and spammers.', sec: 'protection', tier: 'premium', on: (d) => !!d.honeypot_channel },
       { n: 'AI automod', d: 'Catches swear-dodging and redirects buying and selling.', sec: 'aimod', tier: 'ultra', key: 'ai_automod.enabled' },
-      { n: 'AI rules', d: 'Write your own rules in plain English and the AI builds them.', sec: 'airules', tier: 'ultra', key: 'ai_rules.enabled' },
+      
       { n: 'Security alerts and logs', d: 'New-account, join-burst, channel and role delete alerts, and edit and delete logs.', sec: 'ultra', tier: 'ultra', on: (d) => !!(d['ultra_options.raid_alerts'] || d['ultra_options.new_account_alerts'] || d['ultra_options.channel_delete_alerts'] || d['ultra_options.message_delete_logs']) },
       { n: 'Music', d: 'Free music in a voice channel with a control panel. Start it with /music-setup in Discord.', sec: 'music', tier: 'free' },
       { n: 'Audit watch', d: 'Handles bans, kicks and timeouts made without Rex.', sec: 'appeals', tier: 'free', key: 'audit_handling' },
@@ -1050,7 +1088,7 @@
   }
   const GROUPS = [
     ['Getting started', ['quicksetup', 'modules', 'welcome', 'verification']],
-    ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'airules', 'ultra']],
+    ['Moderation & security', ['protection', 'appeals', 'staff', 'guardian', 'aimod', 'ultra']],
     ['Logs & reports', ['logs', 'transcripts']],
     ['Support', ['tickets', 'modapps']],
     ['Community', ['levels', 'community', 'invites', 'music', 'alerts', 'roblox']],
@@ -1065,7 +1103,7 @@
     welcome: (d) => !!d.welcome_channel, logs: (d) => !!(d.modlog || d.serverlog), tickets: (d) => !!d.ticket_category, modapps: (d) => !!d.mod_applications_enabled,
     appeals: (d) => !!d.appeals_enabled, levels: (d) => !!d.levels_enabled, community: (d) => !!(d.economy_enabled || d.games_enabled || d.invite_tracker),
     alerts: (d) => !!d.alerts_channel, verification: (d) => !!d.verification_channel, protection: (d) => !!(d.anti_spam || d.anti_link),
-    guardian: (d) => !!(d.guard_raid || d.guard_betray), aimod: (d) => !!d['ai_automod.enabled'], airules: (d) => !!d['ai_rules.enabled'], analytics: (d) => !!d.stats_channel, roblox: (d) => !!(d.roblox_levelup_stat || d.roblox_levelup_amount || d.roblox_verify_amount),
+    guardian: (d) => !!(d.guard_raid || d.guard_betray), aimod: (d) => !!(d['ai_automod.enabled'] || d['ai_rules.enabled']), analytics: (d) => !!d.stats_channel, roblox: (d) => !!(d.roblox_levelup_stat || d.roblox_levelup_amount || d.roblox_verify_amount),
   };
   const modOn = (id) => !MODULE_ON[id] || MODULE_ON[id](draft);
   const modLocked = (sec) => sec.tier !== 'free' && !tierOn(sec.tier);
