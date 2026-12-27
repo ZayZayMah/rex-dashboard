@@ -64,13 +64,15 @@
       if (usesStatus(r.all)) warn.push(badge('Needs Presence intent', 'info'));
       if (r.needs_confirm) warn.push(badge('Needs your OK', 'bad'));
       const live = r.mode === 'live';
-      const body = h('div', { class: 'air-body' },
+      const tech = h('details', { class: 'air-tech' }, h('summary', {}, 'How it works'),
         h('div', { class: 'air-line' }, h('b', {}, when[r.on] || ''), ' ', (r.all.length ? r.all.map(cond).join(' AND ') : 'always'), ' ', h('b', {}, '\u2192 DO'), ' ', r.do.map(act).join(', then '), '.'),
         (r.only_channels || []).length ? h('div', { class: 'air-sub' }, 'Only in: ' + r.only_channels.map(chanName).join(', ')) : null,
         (r.skip_channels || []).length ? h('div', { class: 'air-sub' }, 'Skips: ' + r.skip_channels.map(chanName).join(', ')) : null,
-        (r.skip_roles || []).length ? h('div', { class: 'air-sub' }, 'Ignores people with: ' + r.skip_roles.map(roleName).join(', ')) : null,
-        r.source ? h('div', { class: 'air-src' }, '\u201C' + r.source + '\u201D') : null,
-        r.hits ? h('div', { class: 'air-sub' }, 'Has matched ' + r.hits + ' time(s).') : null);
+        (r.skip_roles || []).length ? h('div', { class: 'air-sub' }, 'Ignores people with: ' + r.skip_roles.map(roleName).join(', ')) : null);
+      const body = h('div', { class: 'air-body' },
+        r.source ? h('div', { class: 'air-src' }, r.source) : null,
+        tech,
+        r.hits ? h('div', { class: 'air-sub' }, 'Matched ' + r.hits + ' time(s).') : null);
       const confirm = r.needs_confirm ? h('label', { class: 'air-confirm' },
         h('input', { type: 'checkbox', disabled: locked ? true : null, onchange: (e) => { if (e.target.checked) { r.do.forEach((a) => { if (a.type === 'kick' || a.type === 'ban') a.confirm = true; }); r.needs_confirm = false; r.enabled = true; commit(); } } }),
         ' I confirm this rule may kick or ban people. Staff and owners are never touched.') : null;
